@@ -80,6 +80,16 @@ setup file in `release`. It cannot replace `package` while a panel from there is
 By hand, before a release: open the panel from the Start menu, hold the four buttons to raw mode and
 back, once also with Steelbound's launcher open, and move the controller to another USB port.
 
+## For the next version
+
+Small things found after 0.8.1 came out:
+
+- The welcome only counts as done when the button on its last page is pressed, or *Skip the welcome*.
+  Somebody who gets that far, picks another preset and closes the panel sees it again next time.
+  Reaching the last page should be enough (`Guide.cs`, `EndGuide`).
+- In Japanese, *Guide and questions* on the Settings page still opens the English guide. It should open
+  `docs/GUIDE.ja.md`, and its line in `ja.txt` should no longer say that it is in English.
+
 ## A release
 
 1. Raise `$Version` in `build.ps1`. The panel only replaces an older one that is still running if this
