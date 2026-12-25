@@ -42,6 +42,16 @@ try {
     Remove-Item "Cert:\LocalMachine\My\$($cert.Thumbprint)" -DeleteKey
 }
 
+# Switches modes on the button combo or on request, and restarts the controller
+# when a virtual keyboard or gamepad comes or goes.
+New-Service -Name MegaJockeySwitch -BinaryPathName "`"$dest\mjctl.exe`" service" -StartupType Automatic -DisplayName 'Mega Jockey 9000 mode switch' `
+    -Description 'Switches the Steel Battalion controller between game controller and raw USB mode.' | Out-Null
+# The Xbox controller as a device of its own; the service takes this back if it causes trouble.
+# Set before the driver comes, which looks at it when it starts.
+$param = 'HKLM:\SYSTEM\CurrentControlSet\Services\MegaJockeySwitch\Parameters'
+New-Item -Force $param | Out-Null
+Set-ItemProperty $param SeparatePad 1 -Type DWord
+
 Write-Host 'Adding the driver to Windows'
 foreach ($n in 'mj9000raw', 'mjpad', 'mj9000') {
     pnputil.exe /add-driver "$dest\$n\$n.inf" | Out-Host
@@ -52,15 +62,6 @@ pnputil.exe /add-driver "$dest\mj9000pad\mj9000pad.inf" | Out-Host
 if ($LASTEXITCODE -notin 0, 259) { Write-Warning "Gamepad mode will not be seen as an Xbox controller on this PC (pnputil exit code $LASTEXITCODE)." }
 New-Item -Force $joy | Out-Null
 Set-ItemProperty $joy OEMName 'Steel Battalion Controller'
-
-# Switches modes on the button combo or on request, and restarts the controller
-# when a virtual keyboard or gamepad comes or goes.
-New-Service -Name MegaJockeySwitch -BinaryPathName "`"$dest\mjctl.exe`" service" -StartupType Automatic -DisplayName 'Mega Jockey 9000 mode switch' `
-    -Description 'Switches the Steel Battalion controller between game controller and raw USB mode.' | Out-Null
-# The Xbox controller as a device of its own; the service takes this back if it causes trouble.
-$param = 'HKLM:\SYSTEM\CurrentControlSet\Services\MegaJockeySwitch\Parameters'
-New-Item -Force $param | Out-Null
-Set-ItemProperty $param SeparatePad 1 -Type DWord
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Mega Jockey Panel.lnk")
 $link.TargetPath = "$dest\MegaJockeyPanel.exe"
