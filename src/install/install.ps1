@@ -61,7 +61,6 @@ New-Service -Name MegaJockeySwitch -BinaryPathName "`"$dest\mjctl.exe`" service"
 $param = 'HKLM:\SYSTEM\CurrentControlSet\Services\MegaJockeySwitch\Parameters'
 New-Item -Force $param | Out-Null
 Set-ItemProperty $param SeparatePad 1 -Type DWord
-Start-Service MegaJockeySwitch
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Mega Jockey Panel.lnk")
 $link.TargetPath = "$dest\MegaJockeyPanel.exe"
@@ -69,6 +68,8 @@ $link.Description = 'Lights and start-up of the Steel Battalion controller'
 $link.Save()
 
 & "$dest\mjctl.exe" native
-if ($LASTEXITCODE) { Write-Host 'The driver will start when the controller is plugged in.' }
+$found = $LASTEXITCODE -eq 0
+Start-Service MegaJockeySwitch # only now, so that the two do not install things at the same time
+if (-not $found) { Write-Host 'The driver will start when the controller is plugged in.' }
 else { Start-Sleep 2; & "$dest\mjctl.exe" status }
 Write-Host "Done. Open Mega Jockey Panel from the Start menu to set up the lights. Command line tool: $dest\mjctl.exe"

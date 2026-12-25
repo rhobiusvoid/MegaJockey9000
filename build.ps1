@@ -90,4 +90,6 @@ foreach ($n in $stamp.Keys) {
     Invoke-Tool "$wdk\bin\$sdk\x86\Inf2Cat.exe" @("/driver:$pkg\$n", '/os:10_X64,10_RS5_X64,10_VB_X64,10_CO_X64,10_NI_X64', '/uselocaltime')
 }
 Copy-Item "$root\src\install\*.ps1", "$root\LICENSE" $pkg
+New-Item -ItemType Directory "$pkg\kit" | Out-Null
+Copy-Item "$root\kit\*" $pkg\kit -Include *.py, *.h, *.c, *.md
 Write-Host "Package ready: $pkg"

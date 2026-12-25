@@ -1,4 +1,5 @@
 #include "vpad.h"
+#include <cfgmgr32.h>
 #include <sddl.h>
 #include <swdevice.h>
 #include "../driver/feed.h"
@@ -71,3 +72,12 @@ void vpad_stop(void)
 }
 
 int vpad_running(void) { return g_device != NULL; }
+
+int vpad_stale(void)
+{
+    DEVINST pad, gamepad;
+    ULONG status, problem;
+    return g_device && CM_Locate_DevNodeW(&pad, L"SWD\\" ENUMERATOR L"\\Gamepad", CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS &&
+           CM_Get_Child(&gamepad, pad, 0) == CR_SUCCESS &&
+           CM_Get_DevNode_Status(&status, &problem, gamepad, 0) == CR_SUCCESS && (status & DN_NEED_RESTART);
+}

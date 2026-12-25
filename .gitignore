@@ -13,6 +13,8 @@
 !/src/
 !/docs/
 !/tests/
+!/kit/
+__pycache__/
 /*.mjlights
 /*.mjcontrols
 *.zip

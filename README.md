@@ -6,17 +6,18 @@ A native Windows driver for the original Xbox **Steel Battalion controller**
 position, and panel lights that behave as they do in the game.
 
 - **No tray program, vJoy or ViGEm.** One small Windows service switches modes.
-- **Your own controls.** Any control can send a joystick button, a keyboard key, an
-  Xbox controller button or nothing at all.
+- **Your own controls.** Any control can send a joystick button, a key, an Xbox
+  controller button, a mouse movement or a macro, and different ones for each game.
 - **No test-signing mode.** The driver runs in user mode on top of components
   that ship with Windows. Nothing of ours is loaded into the kernel.
 - **Nothing is written to the controller.** All settings stay on the PC, so it works
   on an original Xbox exactly as before.
-- **Programs can drive the lights** with an ordinary HID output report.
+- **Games and scripts can light the panel**, with a [kit](kit/README.md) and a working
+  example for Elite Dangerous.
 - **Hold four buttons to switch to raw USB** for Steelbound, xemu passthrough and
   SBC v3.1, which need the controller to themselves, and again to switch back.
 
-Status: 0.4, early. See [What has been tested](#what-has-been-tested).
+Status: 0.5, early. See [What has been tested](#what-has-been-tested).
 
 ## Install
 
@@ -33,8 +34,9 @@ creates a certificate **on your PC**, signs the package with it, adds it to the
 machine's Trusted Root and Trusted Publisher stores, and deletes its private key
 so that nothing else can ever be signed with it.
 
-It also adds a Windows service, `MegaJockeySwitch`, which switches modes and
-restarts the controller when its keyboard or Xbox controller comes or goes. While the
+It also adds a Windows service, `MegaJockeySwitch`, which switches modes, creates the
+Xbox controller while you use one, and restarts the controller when its joystick,
+keyboard or mouse comes or goes. While the
 controller is in raw mode it looks for the button combo about twice a second, except
 while Steelbound, xemu or SBC is running.
 
@@ -75,7 +77,7 @@ In the Start menu.
 - Choose what each button's light does, and how bright it is
 - Let another control work a light too, such as the toggle switches lighting Comm 1-5
 - Build your own start-up: wait for a button, pause, sweep, everything on, flash, or the
-  light show from Line of Contact's title screen
+  light show from Line of Contact's title screen, a radar sweep, an alarm or your own
 - Set how fast lights rise, fade and pulse, and what happens when nobody plays
 - Start from a preset, and share your lights as an `.mjlights` file
 
@@ -83,10 +85,23 @@ In the Start menu.
 
 - A lever or switch that stays in place can send a single tap instead of holding a key
 - Levers and pedals can press keys, or act as sticks and triggers
-- The *Xbox controller* preset turns it into an Xbox controller. Some games list that a
-  second time as a plain gamepad; use the Xbox one
+- **Mouse:** a lever can move the pointer three ways: faster the further you push, exactly
+  as the lever moves, or each place of the lever as a place on the screen. A button or
+  switch of your choice turns the mouse on, so nothing drifts by accident
+- **Second set:** one button or switch gives every other control a second meaning
+- **Macros:** up to 16, of keys, buttons and pauses
+- **Gear lever and tuner** can send something for each place or for each move, such as
+  Page Up for one gear up
+- **Response:** bend, start and end of each lever's and pedal's travel, felt as you change it
+- The *Xbox controller* preset turns it into an Xbox controller
 - *Joystick, gears and tuner off* stops those two from always holding a button
 - Print the controls on one page, or save them as a picture
+
+**Light show** is where you make your own, picture by picture, while the controller shows it.
+
+**Games** gives each game its own controls, and its own lights if you like. While the game
+runs they are in use; afterwards your usual ones come back. Mega Jockey Panel has to run for
+that, next to the clock if you close it. It never throws away changes you have not saved.
 
 **Test** ticks off every button, switch, lever and pedal as it works. It also measures how
 far your levers and pedals really go, sets their dead zones, and copies a problem report
@@ -95,7 +110,7 @@ does not name you.
 
 **Save** stores everything on this PC, so the program does not need to run. Without
 saving, lights last until the controller is unplugged, and controls do not change. To
-move your setup to another PC, use **Save as**.
+move your setup to another PC, use **Save as**. Only changing over for games needs it.
 
 **Switching to Steelbound or xemu:** press the button at the top, or hold Eject, Cockpit
 Hatch, Ignition and Start for 1.5 seconds. Their lights blink while you hold them. To
@@ -119,6 +134,9 @@ Installed in `C:\Program Files\MegaJockey9000`.
 | `mjctl lights startup off save` | Skip the start-up sequence |
 | `mjctl lights idle 3 save` | Keep the panel dimly lit |
 | `mjctl lightshow` | Try every lamp |
+| `mjctl light "Comm 1,Comm 2" 15 blink 5s` | Light some lamps on top of the rest. `mjctl light names` lists them |
+| `mjctl play alarm 2` | Play a light show for some seconds |
+| `mjctl pad builtin` / `separate` | How games get the Xbox controller, see below (administrator) |
 
 **Lights.** Plug the controller in and Cockpit Hatch pulses. Press it, then
 Ignition, watch the panel boot, and press Start. After that buttons flare and
@@ -129,6 +147,11 @@ has the details, including the warning lights a game or mod could add.
 **The aiming lever stays where you leave it.** It has no spring, so a game that
 treats it as a self-centring stick keeps turning until you move it back by hand.
 In such games, look for an absolute or mouse-like aiming mode, or set a deadzone.
+
+**The Xbox controller** is a device of its own, which the service creates while a control
+sends gamepad input. Games then see it once. If Windows ever goes down within 20 seconds of
+creating it, the next start goes back to the older way, where some programs list the
+controller twice. `mjctl pad separate` turns the new way on again.
 
 **Raw or native?** A USB device has one driver at a time. If Steelbound, xemu
 passthrough or SBC v3.1 cannot open the controller, run `mjctl raw`. If you move
@@ -144,14 +167,18 @@ On one controller, on Windows 10 22H2 with test signing off:
 - The game light mode, judged by eye against the real thing
 - Guided calibration of all 8 axes, kept across a reinstall
 - DirectInput sees 8 axes and 62 buttons
-- The Xbox controller through XInput, the keyboard with one key, and switching either
-  on and off while a program is using it
+- The Xbox controller through XInput and in a browser, seen once by both; through preset
+  and mode changes, replugging, the service being stopped or killed, and a simulated crash
+- The keyboard with one key, macros, the second set, and the mouse in all three ways with
+  lever travel simulated through the calibration
+- Lights from Python, C and the command line, and the Elite Dangerous example with a
+  made-up game status
 - Saved settings, invalid reports, light timeouts, ten disable/enable cycles,
   switching to raw USB and back, reinstalling over an existing copy
 
 Not tested: Windows 11, Secure Boot turned on (the design should not depend on
-it), sleep and resume, the Xbox controller inside a game, and Steelbound or xemu
-themselves in raw mode.
+it), sleep and resume, the Xbox controller or the mouse inside a game, the Elite Dangerous
+example with the game itself, and Steelbound or xemu themselves in raw mode.
 
 ## Building
 
@@ -167,9 +194,10 @@ an installable package in `package`.
 | | |
 |---|---|
 | `src/core` | Protocol, calibration, lights and HID reports. Portable C, unit tested |
-| `src/driver` | UMDF 2 HID minidriver and the three INF files |
+| `src/driver` | The two UMDF 2 HID minidrivers, controller and Xbox controller, and their INF files |
 | `src/panel` | Mega Jockey Panel. C#, built with the compiler that is part of Windows |
 | `src/mjctl` | Control tool, and sample code for the HID interface |
+| `kit` | [Lights from your game or script](kit/README.md) |
 | `docs` | [USB protocol](docs/PROTOCOL.md), [HID interface](docs/HID.md), [lights](docs/LIGHTS.md) |
 
 ## Related projects

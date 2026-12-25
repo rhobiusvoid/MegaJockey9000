@@ -8,3 +8,6 @@
 HRESULT vpad_start(void);
 void    vpad_stop(void);
 int     vpad_running(void);
+/* Windows wants to restart the gamepad, which happens while it installs its driver
+ * and some program already has it open. XInput does not work until it is made anew. */
+int     vpad_stale(void);

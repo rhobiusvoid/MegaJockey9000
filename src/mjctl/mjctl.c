@@ -686,11 +686,14 @@ static void pad_give_up(void)
  * with these modes. Returns 1 if the controller has to restart to learn of a change. */
 static int pad_tend(int here, UINT8 modes, UINT8 devices)
 {
-    static int repaired;
+    static int again;
     ULONGLONG now = GetTickCount64();
     int separate = param_get(L"SeparatePad") != 0;
     if (here) g_main_seen = now;
-    if (g_pad_new && now - g_pad_since > SETTLED) pad_settled();
+    if (g_pad_new && now - g_pad_since > SETTLED) { pad_settled(); again = 0; }
+    /* Its first installation may have gone wrong, or have found only Windows' plain
+     * gamepad driver, from a time when ours was not there. The next round creates it anew. */
+    if (g_pad_new && vpad_running() && again < 3 && (vpad_stale() || pad_driver())) { again++; vpad_stop(); return 0; }
     if (vpad_running() && (!separate || (here && !(modes & SBC_STATUS_WANTS_PAD)) || now - g_main_seen > 4000)) pad_end();
     if (!here) return 0;
     if (separate != ((modes & SBC_STATUS_SEPARATE) != 0)) return separate ? (devices & SBC_HAS_PAD) != 0 : (modes & SBC_STATUS_WANTS_PAD) != 0;
@@ -699,12 +702,6 @@ static int pad_tend(int here, UINT8 modes, UINT8 devices)
     g_pad_new = 1;
     g_pad_since = now;
     if (FAILED(vpad_start())) { pad_give_up(); return 1; }
-    /* Windows' plain gamepad driver, from a time when ours was not there. */
-    if (!repaired && pad_driver()) {
-        repaired = 1;
-        vpad_stop();
-        if (FAILED(vpad_start())) { pad_give_up(); return 1; }
-    }
     return 0;
 }
 

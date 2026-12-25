@@ -45,7 +45,8 @@ the Manipulator is a plain toggle.
 ## What needs a game's help
 
 These depend on the state of the machine, so only the game can know them. A game
-or mod can send them with [output report 2](HID.md). Conditions are as read from
+or mod can send them with [output report 17 or 18](HID.md), most easily through
+[the kit](../kit/README.md). Conditions are as read from
 the program, so treat the wording as approximate.
 
 | Lamp | Pulses when | Speed |
@@ -68,5 +69,10 @@ In every frame, lamp *k* gets the level `15.99 × sin(0.2 × frame + 0.6 × k)`,
 about one wave a second. Another screen uses 3.7 instead of 0.6, which looks like flicker.
 The driver has both, as a start-up step and as an idle effect; the preset *With title
 screen* uses the first as the game does.
+
+## Shows of our own
+
+These are not from the game: a radar beam that turns over the panel, an alarm, a low
+ammunition warning on the weapon buttons, and one that the user makes from up to 36 pictures.
 
 At level 1 the lamps flicker, on the hardware itself. From 2 up they are steady.
