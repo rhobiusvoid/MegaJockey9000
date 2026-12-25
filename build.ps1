@@ -52,9 +52,14 @@ Invoke-Tool $cl ($common + '/LD', '/wd4201', '/wd4324', '/DUMDF_DRIVER', "/DUMDF
     "/I$wdk\Include\wdf\umdf\$umdf", "/I$wdk\Include\$sdk\km", "/I$wdk\Include\$sdk\shared", "$root\src\driver\driver.c", "$root\src\core\sbc.c", "/Fe$pkg\mj9000.dll" +
     $link + "/PDB:$obj\mj9000.pdb", "/IMPLIB:$obj\mj9000.lib", "$wdk\Lib\wdf\umdf\x64\$umdf\WdfDriverStubUm.lib", 'ntdll.lib', 'kernel32.lib')
 
+# The Xbox controller, a small driver of its own.
+Invoke-Tool $cl ($common + '/LD', '/wd4201', '/wd4324', '/DUMDF_DRIVER', "/DUMDF_VERSION_MAJOR=$($parts[0])", "/DUMDF_VERSION_MINOR=$($parts[1])",
+    "/I$wdk\Include\wdf\umdf\$umdf", "/I$wdk\Include\$sdk\km", "/I$wdk\Include\$sdk\shared", "$root\src\driver\pad.c", "$root\src\core\sbc.c", "/Fe$pkg\mjpad.dll" +
+    $link + "/PDB:$obj\mjpad.pdb", "/IMPLIB:$obj\mjpad.lib", "$wdk\Lib\wdf\umdf\x64\$umdf\WdfDriverStubUm.lib", 'ntdll.lib', 'kernel32.lib')
+
 # --- Control tool -----------------------------------------------------------
-Invoke-Tool $cl ($common + "$root\src\mjctl\mjctl.c", "$root\src\core\sbc.c", "/Fe$pkg\mjctl.exe" +
-    $link + "/PDB:$obj\mjctl.pdb", 'setupapi.lib', 'newdev.lib', 'hid.lib', 'advapi32.lib', 'cfgmgr32.lib', 'winusb.lib')
+Invoke-Tool $cl ($common + "$root\src\mjctl\mjctl.c", "$root\src\mjctl\vpad.c", "$root\src\core\sbc.c", "/Fe$pkg\mjctl.exe" +
+    $link + "/PDB:$obj\mjctl.pdb", 'setupapi.lib', 'newdev.lib', 'hid.lib', 'advapi32.lib', 'cfgmgr32.lib', 'winusb.lib', 'swdevice.lib')
 
 # --- Panel program ------------------------------------------------------------
 # Built with the C# compiler that is part of Windows, for the .NET that is too.
@@ -71,7 +76,7 @@ Invoke-Tool "$net\csc.exe" ($csc + '/target:winexe', "/win32icon:$root\src\panel
 # --- Package ----------------------------------------------------------------
 # Native outranks raw when Windows picks a driver itself, so it is dated later.
 $today = Get-Date
-$stamp = @{ 'mj9000' = $today; 'mj9000pad' = $today; 'mj9000raw' = $today.AddYears(-1) }
+$stamp = @{ 'mj9000' = $today; 'mjpad' = $today; 'mj9000pad' = $today; 'mj9000raw' = $today.AddYears(-1) }
 foreach ($n in $stamp.Keys) {
     $date = $stamp[$n].ToString('MM/dd/yyyy', [Globalization.CultureInfo]::InvariantCulture)
     $text = (Get-Content -Raw "$root\src\driver\$n.inf") -replace '(?m)^DriverVer\s*=.*?$', "DriverVer   = $date,$Version.0"
@@ -79,6 +84,7 @@ foreach ($n in $stamp.Keys) {
     [IO.File]::WriteAllText("$dir\$n.inf", ($text -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 }
 Move-Item "$pkg\mj9000.dll" "$pkg\mj9000\"
+Move-Item "$pkg\mjpad.dll" "$pkg\mjpad\"
 foreach ($n in $stamp.Keys) {
     Invoke-Tool "$wdk\tools\$sdk\x64\infverif.exe" @('/v', "$pkg\$n\$n.inf")
     Invoke-Tool "$wdk\bin\$sdk\x86\Inf2Cat.exe" @("/driver:$pkg\$n", '/os:10_X64,10_RS5_X64,10_VB_X64,10_CO_X64,10_NI_X64', '/uselocaltime')

@@ -558,6 +558,8 @@ void sbc_combo_lamps(const SBC_COMBO_WATCH *w, uint64_t combo, uint8_t out[SBC_U
 
 #define SBC_HID_DESCRIPTOR_MAX 1024
 size_t sbc_hid_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX], uint8_t devices);
+/* The gamepad alone, for its own device (driver/pad.c). */
+size_t sbc_hid_pad_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX]);
 
 /* Encoders take a full report buffer including the report ID byte.
  * Decoders return 0 and leave *s / cal untouched if the content is invalid. */

@@ -20,10 +20,10 @@ if (Test-Path $dest) { & (Join-Path $PSScriptRoot 'uninstall.ps1') -Quiet }
 
 Write-Host "Copying files to $dest"
 New-Item -ItemType Directory -Force $dest | Out-Null
-foreach ($f in 'mj9000', 'mj9000raw', 'mj9000pad', 'mjctl.exe', 'MegaJockeyPanel.exe', 'uninstall.ps1', 'LICENSE') {
+foreach ($f in 'mj9000', 'mj9000raw', 'mj9000pad', 'mjpad', 'mjctl.exe', 'MegaJockeyPanel.exe', 'uninstall.ps1', 'LICENSE') {
     Copy-Item -Recurse -Force (Join-Path $PSScriptRoot $f) $dest
 }
-$cats = "$dest\mj9000\mj9000.cat", "$dest\mj9000raw\mj9000raw.cat", "$dest\mj9000pad\mj9000pad.cat"
+$cats = "$dest\mj9000\mj9000.cat", "$dest\mj9000raw\mj9000raw.cat", "$dest\mj9000pad\mj9000pad.cat", "$dest\mjpad\mjpad.cat"
 
 Write-Host 'Signing for this PC'
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\LocalMachine\My `
@@ -43,7 +43,7 @@ try {
 }
 
 Write-Host 'Adding the driver to Windows'
-foreach ($n in 'mj9000raw', 'mj9000') {
+foreach ($n in 'mj9000raw', 'mjpad', 'mj9000') {
     pnputil.exe /add-driver "$dest\$n\$n.inf" | Out-Host
     if ($LASTEXITCODE) { throw "pnputil could not add $n.inf (exit code $LASTEXITCODE)" }
 }

@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "../core/sbc.h"
+#include "vpad.h"
 
 #define HWID L"USB\\VID_0A7B&PID_D000"
 #define HWID_PAD L"HID\\VID_0A7B&UP:0001_U:0005"
@@ -690,6 +691,19 @@ static void WINAPI service_main(DWORD argc, LPWSTR *argv)
     service_state(SERVICE_STOPPED);
 }
 
+/* Tries the separate Xbox controller for a while: nothing stays behind. Not in
+ * the help, since the service does this by itself. */
+static int cmd_testpad(int seconds)
+{
+    HRESULT hr = vpad_start();
+    if (FAILED(hr)) { fprintf(stderr, "Could not create the gamepad (error 0x%08lX).\n", (unsigned long)hr); return 1; }
+    printf("created\n"); fflush(stdout);
+    Sleep(seconds * 1000);
+    vpad_stop();
+    printf("gone\n");
+    return 0;
+}
+
 static int cmd_service(void)
 {
     static const SERVICE_TABLE_ENTRYW table[] = { { SERVICE, service_main }, { NULL, NULL } };
@@ -705,6 +719,7 @@ int main(int argc, char **argv)
     if (!strcmp(c, "native"))    return cmd_switch(1);
     if (!strcmp(c, "raw"))       return cmd_switch(0);
     if (!strcmp(c, "service"))   return cmd_service();
+    if (!strcmp(c, "testpad"))   return cmd_testpad(argc > 2 ? atoi(argv[2]) : 10);
     if (!strcmp(c, "restart"))   { if (usb_cycle()) return 0; return fail("Could not restart the controller"); }
     if (!strcmp(c, "lights"))    return cmd_lights(argc - 2, argv + 2);
     if (!strcmp(c, "lightshow")) return cmd_lightshow();

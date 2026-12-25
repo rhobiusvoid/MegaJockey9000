@@ -893,6 +893,12 @@ size_t sbc_hid_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX], uint8_t devices)
     return n;
 }
 
+size_t sbc_hid_pad_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX])
+{
+    memcpy(out, descriptor_pad, sizeof(descriptor_pad));
+    return sizeof(descriptor_pad);
+}
+
 /* ---- What each control sends -------------------------------------------- */
 
 uint64_t sbc_controls(const SBC_STATE *s)
