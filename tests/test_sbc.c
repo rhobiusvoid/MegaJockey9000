@@ -112,10 +112,16 @@ static void test_track(void)
 }
 
 /* The joystick report with nothing remapped. */
+static uint8_t map_devices(const SBC_MAP *m) { SBC_CONTROLS c; sbc_controls_defaults(&c); c.map = *m; return sbc_map_devices(&c); }
+static void map_run(SBC_MAPPER *w, const SBC_MAP *m, const SBC_STATE *s, const SBC_AXIS_CAL *cal, SBC_REPORTS *r)
+{
+    SBC_CONTROLS c; sbc_controls_defaults(&c); c.map = *m; sbc_map_run(w, &c, s, cal, r);
+}
+
 static void sbc_hid_input(uint8_t *r, const SBC_STATE *s, const SBC_AXIS_CAL *cal)
 {
     SBC_MAPPER w = {0}; SBC_MAP m; SBC_REPORTS all;
-    sbc_map_defaults(&m); sbc_map_run(&w, &m, s, cal, &all); memcpy(r, all.joy, SBC_HID_INPUT_LEN);
+    sbc_map_defaults(&m); map_run(&w, &m, s, cal, &all); memcpy(r, all.joy, SBC_HID_INPUT_LEN);
 }
 
 static void test_hid_input(void)
@@ -310,11 +316,12 @@ static void test_profile(void)
     sbc_out_auto(o, &s, &p, &f, &c); CHECK(o[2] == 0x66);
 
     /* Report round trip and rejection. */
-    sbc_profile_defaults(&f); f.idle_minutes = 9; f.light[29].does = SBC_DO_DARK; f.light[0].bright = 3; memset(&g, 0xAA, sizeof g);
+    sbc_profile_defaults(&f); f.idle_minutes = 9; f.light[29].does = SBC_DO_DARK; f.light[0].bright = 3; memset(&g, 0xAA, sizeof g); g.show = f.show;
     sbc_profile_encode(b, &f, 3);
-    CHECK(sbc_profile_decode(b, sizeof b, &g, &fl) && fl == 3 && !memcmp(&f, &g, sizeof f));
+    CHECK(sbc_profile_decode(b, sizeof b, &g, &fl) && fl == 3);
+    { uint8_t again[SBC_HID_PROFILE_LEN]; sbc_profile_encode(again, &g, 3); CHECK(!memcmp(b, again, sizeof b) && g.idle_minutes == 9 && g.light[29].does == SBC_DO_DARK && g.light[0].bright == 3); }
     CHECK(!sbc_profile_decode(b, sizeof b - 1, &g, &fl));
-    { static const struct { int at; uint8_t v; } bad[] = { {2,0},{2,241},{3,0},{4,0},{5,40},{7,5},{8,13},{9,6},{10,0},{10,33},{22,3},{23,0},{23,31},{32,1},{45,9},{46,16},{47,17},{48,241},{51,63} };
+    { static const struct { int at; uint8_t v; } bad[] = { {2,0},{2,241},{3,0},{4,0},{5,40},{7,9},{8,13},{9,6},{10,0},{10,33},{22,3},{23,0},{23,31},{32,1},{45,9},{46,16},{47,17},{48,241},{51,65} };
       for (i = 0; i < (int)(sizeof bad / sizeof *bad); i++) { uint8_t keep = b[bad[i].at]; b[bad[i].at] = bad[i].v; n = sbc_profile_decode(b, sizeof b, &g, &fl); if (n) printf("accepted bad byte %d\n", bad[i].at); CHECK(!n); b[bad[i].at] = keep; } }
 }
 
@@ -362,7 +369,7 @@ static void test_links(void)
     sbc_out_auto(o, &s, &p, &f, &c); CHECK((o[(SBC_BTN_COMM1 + 1) / 2] >> (4 * ((SBC_BTN_COMM1 + 1) % 2)) & 15) == 4);
 
     /* Attract mode: the light show runs over all lamps until any button at all. */
-    for (n = 0; n < SBC_WAVE_COUNT; n++) {
+    for (n = 0; n <= SBC_WAVE_ALARM; n++) {
         uint64_t seen = 0;
         f.step_count = 1; f.step[0] = (SBC_STEP){ SBC_STEP_WAVE, (uint8_t)n, 0 }; CHECK(sbc_profile_valid(&f));
         sbc_panel_init(&p, 1);
@@ -404,69 +411,268 @@ static void test_map(void)
     SBC_STATE s; SBC_AXIS_CAL cal[SBC_AXIS_COUNT]; SBC_MAP m, m2; SBC_MAPPER w = {0}; SBC_REPORTS r; uint8_t b[SBC_HID_MAP_LEN], fl; int i, n;
     static const uint8_t dirs[4] = { SBC_PAD_UP, SBC_PAD_DOWN, SBC_PAD_LEFT, SBC_PAD_RIGHT };
     sbc_cal_defaults(cal); sbc_parse(REST, 26, &s); s.gear = 1; s.tuner = 3; s.buttons = 0;
-    sbc_map_defaults(&m); CHECK(sbc_map_valid(&m) && sbc_map_devices(&m) == SBC_HAS_JOY);
+    sbc_map_defaults(&m); CHECK(sbc_map_valid(&m) && map_devices(&m) == SBC_HAS_JOY);
 
     /* The gear lever and the tuner can be silenced; the rest keep their numbers. */
     for (i = SBC_CTL_GEAR_R; i < SBC_CTL_COUNT; i++) m.control[i].kind = SBC_SEND_NOTHING;
-    s.buttons = B(COMM5); sbc_map_run(&w, &m, &s, cal, &r);
+    s.buttons = B(COMM5); map_run(&w, &m, &s, cal, &r);
     for (i = 1, n = 0; i <= 64; i++) n += btn(r.joy, i);
     CHECK(n == 1 && btn(r.joy, SBC_BTN_COMM5 + 1));
     /* One button can act as another. */
-    m.control[SBC_BTN_COMM5].code = SBC_BTN_FIRE + 1; sbc_map_run(&w, &m, &s, cal, &r); CHECK(btn(r.joy, 2) && !btn(r.joy, SBC_BTN_COMM5 + 1));
+    m.control[SBC_BTN_COMM5].code = SBC_BTN_FIRE + 1; map_run(&w, &m, &s, cal, &r); CHECK(btn(r.joy, 2) && !btn(r.joy, SBC_BTN_COMM5 + 1));
 
     /* Keys, modifiers, and two controls on one key. */
     sbc_map_defaults(&m); memset(&w, 0, sizeof w);
     m.control[SBC_BTN_FIRE] = (SBC_ACTION){ SBC_SEND_KEY, SBC_WHILE_ON, 0x2C };
     m.control[SBC_BTN_LOCK_ON] = (SBC_ACTION){ SBC_SEND_KEY, SBC_WHILE_ON, 0xE1 };
     m.control[SBC_BTN_COMM1] = (SBC_ACTION){ SBC_SEND_KEY, SBC_WHILE_ON, SBC_KEY_LAST };
-    CHECK(sbc_map_valid(&m) && sbc_map_devices(&m) == (SBC_HAS_JOY | SBC_HAS_KEY));
-    s.buttons = 0; sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);
-    s.buttons = 1ULL << SBC_BTN_FIRE | 1ULL << SBC_BTN_LOCK_ON | B(COMM1); sbc_map_run(&w, &m, &s, cal, &r);
+    CHECK(sbc_map_valid(&m) && map_devices(&m) == (SBC_HAS_JOY | SBC_HAS_KEY));
+    s.buttons = 0; map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);
+    s.buttons = 1ULL << SBC_BTN_FIRE | 1ULL << SBC_BTN_LOCK_ON | B(COMM1); map_run(&w, &m, &s, cal, &r);
     CHECK(keys_down(&r) == 3 && keyed(&r, 0x2C) && keyed(&r, 0xE1) && keyed(&r, SBC_KEY_LAST) && !btn(r.joy, 2));
 
     /* Taps: a gear lever that stays put must not hold a key down. */
     memset(&w, 0, sizeof w); s.buttons = 0; s.gear = 1;
     for (i = 0; i < 7; i++) m.control[SBC_CTL_GEAR_R + i] = (SBC_ACTION){ SBC_SEND_KEY, SBC_TAP_ON, (uint8_t)(0x1E + i) };
-    sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);       /* not on connecting */
-    s.gear = 2; for (i = 0, n = 0; i < 100; i++) { sbc_map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x1E + 3); CHECK(keys_down(&r) <= 1); }
+    map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);       /* not on connecting */
+    s.gear = 2; for (i = 0, n = 0; i < 100; i++) { map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x1E + 3); CHECK(keys_down(&r) <= 1); }
     CHECK(n == SBC_TAP_REPORTS);
-    s.gear = 0; for (i = 0; i < 100; i++) { sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0); }
+    s.gear = 0; for (i = 0; i < 100; i++) { map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0); }
     m.control[SBC_BTN_FILTER] = (SBC_ACTION){ SBC_SEND_KEY, SBC_TAP_BOTH, 0x0F };
-    s.buttons = 1ULL << SBC_BTN_FILTER; for (i = 0, n = 0; i < 100; i++) { sbc_map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x0F); }
-    s.buttons = 0; for (i = 0; i < 100; i++) { sbc_map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x0F); }
+    s.buttons = 1ULL << SBC_BTN_FILTER; for (i = 0, n = 0; i < 100; i++) { map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x0F); }
+    s.buttons = 0; for (i = 0; i < 100; i++) { map_run(&w, &m, &s, cal, &r); n += keyed(&r, 0x0F); }
     CHECK(n == 2 * SBC_TAP_REPORTS);
 
     /* Axes as keys, with slack at the edge. */
     sbc_map_defaults(&m); memset(&w, 0, sizeof w);
     m.axis[SBC_AXIS_ROTATION] = (SBC_AXIS_ACTION){ SBC_SEND_KEY, 0x04, 0x07, 50 };
     m.axis[SBC_AXIS_PEDAL_RIGHT] = (SBC_AXIS_ACTION){ SBC_SEND_KEY, 0, 0x1A, 50 };
-    s.axis[SBC_AXIS_ROTATION] = 0; s.axis[SBC_AXIS_PEDAL_RIGHT] = 0xFFC0; sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 2 && keyed(&r, 0x04) && keyed(&r, 0x1A));
-    s.axis[SBC_AXIS_ROTATION] = 0xFFC0; s.axis[SBC_AXIS_PEDAL_RIGHT] = 0; sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 1 && keyed(&r, 0x07));
+    s.axis[SBC_AXIS_ROTATION] = 0; s.axis[SBC_AXIS_PEDAL_RIGHT] = 0xFFC0; map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 2 && keyed(&r, 0x04) && keyed(&r, 0x1A));
+    s.axis[SBC_AXIS_ROTATION] = 0xFFC0; s.axis[SBC_AXIS_PEDAL_RIGHT] = 0; map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 1 && keyed(&r, 0x07));
     CHECK(ax(r.joy, 2) == 0x8000);
-    s.axis[SBC_AXIS_ROTATION] = 0x8000; sbc_map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);
+    s.axis[SBC_AXIS_ROTATION] = 0x8000; map_run(&w, &m, &s, cal, &r); CHECK(keys_down(&r) == 0);
 
     /* Gamepad. */
     sbc_map_defaults(&m); memset(&w, 0, sizeof w); m.flags = SBC_MAP_NO_JOYSTICK;
     m.axis[SBC_AXIS_AIM_X] = (SBC_AXIS_ACTION){ SBC_SEND_PAD, SBC_PAD_RX, 0, 0 }; m.axis[SBC_AXIS_AIM_Y] = (SBC_AXIS_ACTION){ SBC_SEND_PAD, SBC_PAD_RY, 1, 0 };
     m.axis[SBC_AXIS_PEDAL_RIGHT] = (SBC_AXIS_ACTION){ SBC_SEND_PAD, SBC_PAD_AXIS_RT, 0, 0 }; m.axis[SBC_AXIS_PEDAL_LEFT] = (SBC_AXIS_ACTION){ SBC_SEND_PAD, SBC_PAD_AXIS_LT, 1, 0 };
     for (i = 0; i < SBC_PAD_COUNT; i++) m.control[i] = (SBC_ACTION){ SBC_SEND_PAD, 0, (uint8_t)i };
-    CHECK(sbc_map_valid(&m) && sbc_map_devices(&m) == SBC_HAS_PAD);
+    CHECK(sbc_map_valid(&m) && map_devices(&m) == SBC_HAS_PAD);
     s.axis[SBC_AXIS_AIM_X] = 0; s.axis[SBC_AXIS_AIM_Y] = 0; s.axis[SBC_AXIS_PEDAL_RIGHT] = 0xFFC0; s.axis[SBC_AXIS_PEDAL_LEFT] = 0;
-    sbc_map_run(&w, &m, &s, cal, &r);
+    map_run(&w, &m, &s, cal, &r);
     CHECK(P16(1) == 0x8000 && P16(3) == 0x8000 && P16(5) == 0 && P16(7) == 0xFFFF && P16(9) == 1023 && P16(11) == 1023 && r.pad[13] == 0);
-    s.axis[SBC_AXIS_PEDAL_RIGHT] = 0; s.axis[SBC_AXIS_PEDAL_LEFT] = 0xFFC0; sbc_map_run(&w, &m, &s, cal, &r); CHECK(P16(9) == 0 && P16(11) == 0);
-    for (i = 0; i <= SBC_PAD_GUIDE; i++) { s.buttons = 1ULL << i; sbc_map_run(&w, &m, &s, cal, &r); CHECK((r.pad[14] | r.pad[15] << 8) == 1 << i); }
-    s.buttons = 1ULL << SBC_PAD_LT; sbc_map_run(&w, &m, &s, cal, &r); CHECK(P16(9) == 1023);
+    s.axis[SBC_AXIS_PEDAL_RIGHT] = 0; s.axis[SBC_AXIS_PEDAL_LEFT] = 0xFFC0; map_run(&w, &m, &s, cal, &r); CHECK(P16(9) == 0 && P16(11) == 0);
+    for (i = 0; i <= SBC_PAD_GUIDE; i++) { s.buttons = 1ULL << i; map_run(&w, &m, &s, cal, &r); CHECK((r.pad[14] | r.pad[15] << 8) == 1 << i); }
+    s.buttons = 1ULL << SBC_PAD_LT; map_run(&w, &m, &s, cal, &r); CHECK(P16(9) == 1023);
     { static const uint8_t want[4][4] = { {1,0,8,2}, {0,5,6,4}, {8,6,7,0}, {2,4,0,3} }; int k;
-      for (i = 0; i < 4; i++) for (k = 0; k < 4; k++) { s.buttons = 1ULL << dirs[i] | 1ULL << dirs[k]; sbc_map_run(&w, &m, &s, cal, &r); CHECK(r.pad[13] == want[i][k]); } }
+      for (i = 0; i < 4; i++) for (k = 0; k < 4; k++) { s.buttons = 1ULL << dirs[i] | 1ULL << dirs[k]; map_run(&w, &m, &s, cal, &r); CHECK(r.pad[13] == want[i][k]); } }
 
     /* Report round trip, and every broken entry refused. */
     sbc_map_encode(b, &m, 1); memset(&m2, 0xAA, sizeof m2); CHECK(sbc_map_decode(b, sizeof b, &m2, &fl) && fl == 1 && !memcmp(&m, &m2, sizeof m));
     CHECK(!sbc_map_decode(b, sizeof b - 1, &m2, &fl));
-    { static const struct { int at; uint8_t v; } bad[] = { {0,7},{2,2},{3,0x04},{3,0x33},{4,17},{126,63},{126,0},{127,4},{128,6},{129,2} };
+    { static const struct { int at; uint8_t v; } bad[] = { {0,7},{2,2},{3,0x06},{3,0x33},{4,17},{126,63},{126,0},{127,4},{128,6},{129,2} };
       for (i = 0; i < (int)(sizeof bad / sizeof *bad); i++) { uint8_t keep = b[bad[i].at]; b[bad[i].at] = bad[i].v; n = sbc_map_decode(b, sizeof b, &m2, &fl); if (n) printf("accepted bad map byte %d\n", bad[i].at); CHECK(!n); b[bad[i].at] = keep; } }
     sbc_map_defaults(&m); m.control[0] = (SBC_ACTION){ SBC_SEND_KEY, 0, 0x74 }; CHECK(!sbc_map_valid(&m));
     m.control[0].code = 0; CHECK(!sbc_map_valid(&m)); m.control[0].code = 0xE8; CHECK(!sbc_map_valid(&m));
+}
+
+static void test_curves(void)
+{
+    SBC_CURVE c[SBC_AXIS_COUNT], d[SBC_AXIS_COUNT], k; uint8_t b[SBC_HID_CURVES_LEN], f; int axis, bend; uint32_t v;
+    sbc_curve_defaults(c);
+    for (v = 0; v < 65536; v += 97) CHECK(sbc_curve_apply((uint16_t)v, 0, &c[0]) == v);
+    for (axis = 0; axis < SBC_AXIS_COUNT; axis += 7) for (bend = -100; bend <= 100; bend += 25) {
+        uint16_t prev = 0; int ok = 1;
+        k.curve = (int8_t)bend; k.start = 0; k.end = 100;
+        for (v = 0; v < 65536; v++) { uint16_t o = sbc_curve_apply((uint16_t)v, axis, &k); ok &= o >= prev; prev = o; }
+        CHECK(ok && prev == 65535 && sbc_curve_apply(0, axis, &k) == 0);
+        if (axis < SBC_AXIS_PEDAL_LEFT) CHECK(sbc_curve_apply(0x8000, axis, &k) == 0x8000);
+        if (bend > 0) CHECK(sbc_curve_apply(0xA000, axis, &k) < 0xA000);
+        if (bend < 0) CHECK(sbc_curve_apply(0xA000, axis, &k) > 0xA000);
+    }
+    k.curve = 0; k.start = 20; k.end = 80;
+    CHECK(sbc_curve_apply(0x8000, 0, &k) == 0x8000 && sbc_curve_apply(0x8001, 0, &k) > 0x8000 + 6500 && sbc_curve_apply(0x7FFF, 0, &k) < 0x8000 - 6500);
+    CHECK(sbc_curve_apply(0xFFFF, 0, &k) == 0x8000 + 0x7FFF * 80 / 100 && sbc_curve_apply(0, 0, &k) == 0x8000 - 0x8000 * 80 / 100);
+    c[2].curve = -30; c[7].start = 10; sbc_curves_encode(b, c, 1); CHECK(sbc_curves_decode(b, sizeof b, d, &f) && f == 1 && !memcmp(c, d, sizeof c));
+    b[2] = 101; CHECK(!sbc_curves_decode(b, sizeof b, d, &f)); b[2] = 0; b[3] = 51; CHECK(!sbc_curves_decode(b, sizeof b, d, &f)); b[3] = 0; b[4] = 49; CHECK(!sbc_curves_decode(b, sizeof b, d, &f));
+}
+
+static SBC_CONTROLS C; static SBC_MAPPER W; static SBC_STATE S; static SBC_REPORTS R; static SBC_AXIS_CAL CAL[SBC_AXIS_COUNT];
+static void fresh(void)
+{
+    sbc_controls_defaults(&C); memset(&W, 0, sizeof W); sbc_cal_defaults(CAL); sbc_parse(REST, 26, &S); S.gear = 1; S.tuner = 3;
+    for (int i = 0; i < 5; i++) S.axis[i] = 0x8000;
+    for (int i = 5; i < 8; i++) S.axis[i] = 0;
+}
+static void go(void) { sbc_map_run(&W, &C, &S, CAL, &R); }
+#define ACT(k, c) ((SBC_ACTION){ k, SBC_WHILE_ON, c })
+
+static void test_layer(void)
+{
+    uint8_t b[SBC_HID_LAYER_LEN], f; SBC_LAYER l; int i, way;
+    fresh(); CHECK(sbc_layer_valid(&C.layer) && sbc_macros_valid(&C.macros));
+    for (way = 0; way < 2; way++) {
+        fresh();
+        C.layer.shift = SBC_BTN_LOCK_ON + 1; C.layer.shift_way = (uint8_t)way;
+        C.map.control[SBC_BTN_FIRE] = ACT(SBC_SEND_KEY, 0x04); C.layer.control[SBC_BTN_FIRE] = ACT(SBC_SEND_KEY, 0x05);
+        C.layer.axis[SBC_AXIS_ROTATION] = (SBC_AXIS_ACTION){ SBC_SEND_KEY, 0x06, 0x07, 50 };
+        CHECK(sbc_layer_valid(&C.layer) && sbc_map_devices(&C) == (SBC_HAS_JOY | SBC_HAS_KEY));
+        S.axis[SBC_AXIS_ROTATION] = 0xFFFF;
+        S.buttons = B(FIRE); go(); CHECK(keyed(&R, 0x04) && keys_down(&R) == 1 && !W.modes == 0);
+        /* Held through the change it stays what it was. */
+        S.buttons = B(FIRE) | B(LOCK_ON); go(); CHECK(keyed(&R, 0x04) && keyed(&R, 0x07) && !keyed(&R, 0x05) && !btn(R.joy, SBC_BTN_LOCK_ON + 1) && ax(R.joy, 2) == 0x8000);
+        if (way) S.buttons = 0; else S.buttons = B(LOCK_ON);
+        go(); CHECK(!keyed(&R, 0x04) && W.modes & SBC_MODE_SHIFTED);
+        S.buttons |= B(FIRE) | B(COMM1); go(); CHECK(keyed(&R, 0x05) && !keyed(&R, 0x04) && btn(R.joy, SBC_BTN_COMM1 + 1)); /* the rest as usual */
+        /* Shift let go first. */
+        if (way) { S.buttons |= B(LOCK_ON); go(); }
+        S.buttons = B(FIRE); go(); CHECK(keyed(&R, 0x05) && !keyed(&R, 0x04) && !(W.modes & SBC_MODE_SHIFTED));
+        S.buttons = 0; go(); S.buttons = B(FIRE); go(); CHECK(keyed(&R, 0x04) && !keyed(&R, 0x05));
+    }
+    /* A lamp can show it. */
+    S.modes = 1; CHECK(sbc_controls(&S) >> SBC_CTL_SHIFTED & 1); S.modes = 2; CHECK(sbc_controls(&S) >> SBC_CTL_MOUSE & 1 && !(sbc_controls(&S) >> SBC_CTL_SHIFTED & 1)); S.modes = 0;
+    /* Without a shift control the second set does not count. */
+    C.layer.shift = 0; C.map.control[SBC_BTN_FIRE] = ACT(SBC_SEND_JOY, 2); CHECK(sbc_map_devices(&C) == SBC_HAS_JOY);
+    C.layer.mouse = 39; C.layer.dial[1][1] = (SBC_DIAL){ SBC_DIAL_MOVES, ACT(SBC_SEND_KEY, 4), ACT(SBC_SEND_MACRO, 3) };
+    sbc_layer_encode(b, &C.layer, 1); memset(&l, 0xAA, sizeof l); CHECK(sbc_layer_decode(b, sizeof b, &l, &f) && f == 1 && !memcmp(&l, &C.layer, sizeof l));
+    { static const struct { int at; uint8_t v; } bad[] = { {2,63},{3,2},{4,63},{5,2},{6,2},{16,3},{7,6},{26,7},{26,0x35},{150,5} };
+      for (i = 0; i < (int)(sizeof bad / sizeof *bad); i++) { uint8_t keep = b[bad[i].at]; b[bad[i].at] = bad[i].v; if (sbc_layer_decode(b, sizeof b, &l, &f)) { printf("accepted bad layer byte %d\n", bad[i].at); CHECK(0); } else CHECK(1); b[bad[i].at] = keep; } }
+}
+
+static void test_dials(void)
+{
+    int i, up, down, was = 0;
+    fresh();
+    C.layer.dial[0][SBC_DIAL_TUNER] = (SBC_DIAL){ SBC_DIAL_MOVES, ACT(SBC_SEND_KEY, 0x04), ACT(SBC_SEND_KEY, 0x05) };
+    C.layer.dial[0][SBC_DIAL_GEAR] = (SBC_DIAL){ SBC_DIAL_MOVES, ACT(SBC_SEND_JOY, 1), ACT(SBC_SEND_JOY, 2) };
+    go(); for (i = 0; i < 50; i++) { go(); CHECK(!keys_down(&R) && !btn(R.joy, 1) && !btn(R.joy, 50)); } /* nothing at the start, nor for the place */
+    S.tuner = 5; for (i = up = down = was = 0; i < 200; i++) { go(); up += keyed(&R, 0x04) && !was; was = keyed(&R, 0x04); down += keyed(&R, 0x05); } CHECK(up == 2 && !down);
+    S.tuner = 15; for (i = up = down = was = 0; i < 400; i++) { go(); down += keyed(&R, 0x05) && !was; was = keyed(&R, 0x05); up += keyed(&R, 0x04); } CHECK(down == 6 && !up); /* the short way round */
+    S.tuner = 1; for (i = up = was = 0; i < 200; i++) { go(); up += keyed(&R, 0x04) && !was; was = keyed(&R, 0x04); } CHECK(up == 2);
+    /* Gears: from 1 to 2 by way of nothing is one step; N to R one down. */
+    S.gear = 0; go(); S.gear = 2; for (i = up = down = was = 0; i < 200; i++) { go(); up += btn(R.joy, 1) && !was; was = btn(R.joy, 1); down += btn(R.joy, 2); } CHECK(up == 1 && !down);
+    S.gear = SBC_GEAR_N; for (i = up = down = was = 0; i < 200; i++) { go(); down += btn(R.joy, 2) && !was; was = btn(R.joy, 2); up += btn(R.joy, 1); } CHECK(down == 2 && !up);
+    S.gear = SBC_GEAR_R; for (i = down = was = 0; i < 200; i++) { go(); down += btn(R.joy, 2) && !was; was = btn(R.joy, 2); } CHECK(down == 1);
+}
+
+static void test_macros(void)
+{
+    uint8_t b[SBC_HID_MACROS_LEN], f; SBC_MACROS m; int i, n, was, first, last;
+    fresh();
+    /* 0: Ctrl+C. 1: A, A, repeating. 2: keeps Shift and F down. */
+    C.macros.macro[0].steps = 2; C.macros.macro[1].steps = 2; C.macros.macro[1].end = SBC_MACRO_REPEAT; C.macros.macro[2].steps = 2; C.macros.macro[2].end = SBC_MACRO_HOLD;
+    C.macros.step[0] = (SBC_MACRO_STEP){ SBC_SEND_KEY, 1, 0xE0, 2 }; C.macros.step[1] = (SBC_MACRO_STEP){ SBC_SEND_KEY, 0, 0x06, 4 };
+    C.macros.step[2] = C.macros.step[3] = (SBC_MACRO_STEP){ SBC_SEND_KEY, 0, 0x04, 4 };
+    C.macros.step[4] = (SBC_MACRO_STEP){ SBC_SEND_KEY, 1, 0xE1, 2 }; C.macros.step[5] = (SBC_MACRO_STEP){ SBC_SEND_KEY, 1, 0x09, 2 };
+    for (i = 0; i < 3; i++) C.map.control[SBC_BTN_F1 + i] = ACT(SBC_SEND_MACRO, (uint8_t)i);
+    CHECK(sbc_macros_valid(&C.macros) && sbc_map_valid(&C.map) && sbc_map_devices(&C) == (SBC_HAS_JOY | SBC_HAS_KEY));
+    go(); S.buttons = B(F1);
+    for (i = n = 0, first = last = -1; i < 300; i++) {
+        go(); if (i == 2) S.buttons = 0; /* let go of early: it still finishes */
+        if (keyed(&R, 0x06)) { CHECK(keyed(&R, 0xE0)); n++; if (first < 0) first = i; last = i; }
+        if (i > 40) CHECK(!keys_down(&R));
+    }
+    CHECK(n == 10 && first == 5 && last == 14);
+    S.buttons = B(F1); for (i = n = was = 0; i < 500; i++) { go(); n += keyed(&R, 0x06) && !was; was = keyed(&R, 0x06); } CHECK(n == 1); /* once, however long it is held */
+    S.buttons = 0; go(); S.buttons = B(F1); for (i = n = was = 0; i < 100; i++) { go(); n += keyed(&R, 0x06) && !was; was = keyed(&R, 0x06); } CHECK(n == 1);
+    S.buttons = B(F2); for (i = n = was = 0; i < 150; i++) { go(); n += keyed(&R, 0x04) && !was; was = keyed(&R, 0x04); } CHECK(n == 10); /* two presses each time, 15 reports apart */
+    S.buttons = 0; for (i = 0; i < 40; i++) go(); CHECK(!keys_down(&R));
+    S.buttons = B(F3); for (i = 0; i < 300; i++) go(); CHECK(keyed(&R, 0xE1) && keyed(&R, 0x09) && keys_down(&R) == 2);
+    S.buttons = 0; go(); go(); CHECK(!keys_down(&R));
+    sbc_macros_encode(b, &C.macros, 1); memset(&m, 0xAA, sizeof m); CHECK(sbc_macros_decode(b, sizeof b, &m, &f) && !memcmp(&m, &C.macros, sizeof m));
+    b[2] = 73; CHECK(!sbc_macros_decode(b, sizeof b, &m, &f)); b[2] = 2; b[3] = 3; CHECK(!sbc_macros_decode(b, sizeof b, &m, &f)); b[3] = 0;
+    b[34] = SBC_SEND_MACRO; CHECK(!sbc_macros_decode(b, sizeof b, &m, &f)); b[34] = 0x22; CHECK(!sbc_macros_decode(b, sizeof b, &m, &f)); b[34] = 0x02; CHECK(sbc_macros_decode(b, sizeof b, &m, &f));
+    C.map.control[0] = ACT(SBC_SEND_MACRO, 16); CHECK(!sbc_map_valid(&C.map));
+}
+
+static void add(SBC_MOUSE *t) { go(); t->x += R.mouse.x; t->y += R.mouse.y; t->wheel += R.mouse.wheel; t->pan += R.mouse.pan; t->buttons |= R.mouse.buttons; }
+static void test_mouse(void)
+{
+    SBC_MOUSE t; uint8_t b[SBC_HID_MOUSE_LEN]; int i, n;
+    fresh();
+    C.map.axis[SBC_AXIS_SIGHT_X] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_X, 0, 50 };
+    C.map.axis[SBC_AXIS_SIGHT_Y] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_Y, 1, 50 };
+    C.map.axis[SBC_AXIS_PEDAL_LEFT] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_WHEEL, 0, 20 };
+    C.map.control[SBC_BTN_FIRE] = ACT(SBC_SEND_MOUSE, SBC_MOUSE_LEFT);
+    CHECK(sbc_map_valid(&C.map) && sbc_map_devices(&C) == (SBC_HAS_JOY | SBC_HAS_MOUSE));
+    memset(&t, 0, sizeof t); for (i = 0; i < 1000; i++) add(&t); CHECK(!t.x && !t.y && !t.wheel && !t.buttons); /* at rest it stays put */
+    S.axis[SBC_AXIS_SIGHT_X] = S.axis[SBC_AXIS_SIGHT_Y] = S.axis[SBC_AXIS_PEDAL_LEFT] = 0xFFFF; S.buttons = B(FIRE);
+    memset(&t, 0, sizeof t); for (i = 0; i < 250; i++) add(&t);
+    CHECK(t.x > 1980 && t.x <= 2000 && t.y < -1980 && t.y >= -2000 && t.wheel >= 9 && t.wheel <= 10 && t.buttons == 1);
+    /* The switch: nothing gets through until it is on, and what was held is let go. */
+    C.layer.mouse = SBC_BTN_VT_LOCATION + 1; go(); memset(&t, 0, sizeof t); for (i = 0; i < 250; i++) add(&t); CHECK(!t.x && !t.y && !t.wheel && !t.buttons && !(W.modes & SBC_MODE_MOUSE));
+    S.buttons |= B(VT_LOCATION); memset(&t, 0, sizeof t); for (i = 0; i < 250; i++) add(&t); CHECK(t.x > 1900 && t.buttons == 1 && W.modes & SBC_MODE_MOUSE && !btn(R.joy, SBC_BTN_VT_LOCATION + 1));
+    /* A press each time, on a button. */
+    C.layer.mouse = SBC_BTN_COMM5 + 1; C.layer.mouse_way = SBC_ON_PRESS; S.buttons = 0; go(); CHECK(!(W.modes & SBC_MODE_MOUSE));
+    S.buttons = B(COMM5); go(); S.buttons = 0; go(); go(); CHECK(W.modes & SBC_MODE_MOUSE); S.buttons = B(COMM5); go(); CHECK(!(W.modes & SBC_MODE_MOUSE)); S.buttons = 0; go(); CHECK(!(W.modes & SBC_MODE_MOUSE));
+
+    /* Following the lever: there and back is where it began; its noise does nothing. */
+    fresh(); C.map.axis[SBC_AXIS_AIM_X] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_X, SBC_MOUSE_FOLLOW << 1, 100 }; S.axis[0] = 0x3000; go(); CHECK(!R.mouse.x);
+    memset(&t, 0, sizeof t); for (i = 0; i < 500; i++) { S.axis[0] = (uint16_t)(0x3000 + (i % 3) * 64); add(&t); } CHECK(!t.x);
+    memset(&t, 0, sizeof t); for (i = 0; i < 0x8000; i += 64) { S.axis[0] = (uint16_t)(0x3000 + i); add(&t); } CHECK(t.x > 1960 && t.x < 2010);
+    n = t.x; for (; i >= 0; i -= 64) { S.axis[0] = (uint16_t)(0x3000 + i); add(&t); } CHECK(n > 0 && t.x > -25 && t.x < 25);
+    /* Lifted off, as it were, while the mouse is off. */
+    C.layer.mouse = SBC_BTN_VT_LOCATION + 1; go(); S.axis[0] = 0xF000; go(); S.buttons = B(VT_LOCATION); go(); CHECK(!R.mouse.x);
+
+    /* A place on the screen. */
+    fresh(); C.map.axis[SBC_AXIS_AIM_X] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_X, SBC_MOUSE_PLACE << 1, 100 }; C.map.axis[SBC_AXIS_AIM_Y] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_Y, SBC_MOUSE_PLACE << 1, 50 };
+    CHECK(sbc_map_valid(&C.map) && sbc_map_devices(&C) == (SBC_HAS_JOY | SBC_HAS_POINTER));
+#define PT(i) (R.pointer[2 + 2 * (i)] | R.pointer[3 + 2 * (i)] << 8)
+    go(); CHECK(R.pointed && PT(0) == 16384 && PT(1) == 16384); go(); CHECK(!R.pointed);
+    S.axis[0] = S.axis[1] = 0; go(); CHECK(R.pointed && PT(0) == 0 && PT(1) == 8192); go(); CHECK(!R.pointed && PT(0) == 0);
+    S.axis[0] = S.axis[1] = 0xFFFF; go(); CHECK(R.pointed && PT(0) == 32767 && PT(1) > 24500 && PT(1) < 24577);
+    C.map.axis[SBC_AXIS_AIM_X].a = SBC_MOUSE_WHEEL; CHECK(!sbc_map_valid(&C.map));
+    /* The wheel by a button: at once, then ten a second. */
+    fresh(); C.map.control[SBC_BTN_F1] = ACT(SBC_SEND_MOUSE, SBC_MOUSE_WHEEL_DOWN); C.map.control[SBC_BTN_F2] = (SBC_ACTION){ SBC_SEND_MOUSE, SBC_TAP_ON, SBC_MOUSE_WHEEL_RIGHT };
+    go(); S.buttons = B(F1) | B(F2); go(); CHECK(R.mouse.wheel == -1 && R.mouse.pan == 1); memset(&t, 0, sizeof t); for (i = 0; i < 249; i++) add(&t); CHECK(t.wheel == -9 && t.pan == 0);
+    /* Report: large movements in pieces. */
+    memset(&t, 0, sizeof t); t.x = -40000; t.wheel = 200; t.buttons = 5; sbc_mouse_take(&t, b); CHECK(b[0] == SBC_HID_ID_MOUSE && b[1] == 5 && (int16_t)(b[2] | b[3] << 8) == -32767 && b[6] == 127 && t.x == -7233 && t.wheel == 73);
+}
+
+static int lamp(const uint8_t *o, int l) { return o[l / 2] >> (l % 2 * 4) & 15; }
+static void test_shows(void)
+{
+    SBC_PROFILE f; SBC_PANEL p; SBC_SHOW s, t; uint8_t b[SBC_HID_SHOW_LEN], fl; int i, n, most, wave;
+    sbc_profile_defaults(&f);
+    memset(&s, 0, sizeof s); s.count = 2;
+    s.frame[0] = (SBC_FRAME){ 1, 15, 0, 10 }; s.frame[1] = (SBC_FRAME){ 2, 8, 1, 8 };
+    CHECK(sbc_show_valid(&s)); sbc_show_encode(b, &s, 1); memset(&t, 0xAA, sizeof t); CHECK(sbc_show_decode(b, sizeof b, &t, &fl) && fl == 1 && t.count == 2 && t.frame[0].lamps == 1 && t.frame[0].level == 15 && !t.frame[0].fade && t.frame[0].time == 10 && t.frame[1].lamps == 2 && t.frame[1].level == 8 && t.frame[1].fade && t.frame[1].time == 8);
+    b[9] = 0; CHECK(!sbc_show_decode(b, sizeof b, &t, &fl)); b[9] = 1; b[8] = 0x2F; CHECK(!sbc_show_decode(b, sizeof b, &t, &fl)); b[8] = 0; b[7] = 0x40; CHECK(!sbc_show_decode(b, sizeof b, &t, &fl)); b[7] = 0; b[2] = 37; CHECK(!sbc_show_decode(b, sizeof b, &t, &fl));
+    f.show = s; f.step_count = 1; 
+    for (wave = 0; wave < SBC_WAVE_COUNT; wave++) {
+        f.step[0] = (SBC_STEP){ SBC_STEP_WAVE, (uint8_t)wave, 0 }; CHECK(sbc_profile_valid(&f));
+        sbc_panel_init(&p, 1); for (i = most = 0; i < 100; i++) { sbc_panel_frame(&p, &f, 0); for (n = 0; n < SBC_PANEL_LAMPS; n++) if (p.lamp[n].level > most) most = p.lamp[n].level; if (wave == SBC_WAVE_AMMO) CHECK(!p.lamp[0].level && !p.lamp[37].level); }
+        CHECK(most >= 15 * 16 - 8 && p.step == 0);
+    }
+    /* Our two pictures: a cut to the first, a change over to the second. */
+    sbc_panel_init(&p, 1); sbc_panel_frame(&p, &f, 0); CHECK(p.lamp[0].level == 240 && p.lamp[1].level == 0);
+    for (i = 0; i < 13; i++) sbc_panel_frame(&p, &f, 0); CHECK(p.lamp[0].level == 120 && p.lamp[1].level == 64);
+    for (i = 0; i < 4; i++) sbc_panel_frame(&p, &f, 0); CHECK(p.lamp[0].level == 0 && p.lamp[1].level == 128);
+    sbc_panel_frame(&p, &f, 0); CHECK(p.lamp[0].level == 240);
+    f.show.count = 0; for (i = 0; i < 5; i++) sbc_panel_frame(&p, &f, 0); CHECK(p.lamp[0].level == 0); /* none made yet */
+    /* The light profile's own report leaves it alone. */
+    { uint8_t pr[SBC_HID_PROFILE_LEN]; f.show = s; sbc_profile_encode(pr, &f, 0); CHECK(sbc_profile_decode(pr, sizeof pr, &f, &fl) && f.show.count == 2); }
+}
+
+static void test_guest(void)
+{
+    SBC_GUEST g = {0}; SBC_PROFILE f; uint8_t o[SBC_USB_OUT_LEN]; int i, on, most;
+    uint8_t in[SBC_HID_LIGHT_LEN] = { SBC_HID_ID_LIGHT, 2, 0x0C, 0x01, 0, 0, 0, 0x20 }, play[SBC_HID_PLAY_LEN] = { SBC_HID_ID_PLAY, 10, SBC_WAVE_AMMO };
+    sbc_profile_defaults(&f); sbc_out_init(o); sbc_out_set_lamp(o, 10, 7);
+    sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 10) == 7 && lamp(o, 4) == 0);
+    CHECK(sbc_guest_light(&g, in, sizeof in)); sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 4) == 12 && lamp(o, 41) == 12 && lamp(o, 10) == 7);
+    for (i = 0; i < 49; i++) sbc_guest_tick(&g); sbc_out_init(o); sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 4) == 12);
+    sbc_guest_tick(&g); sbc_out_init(o); sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 4) == 0);
+    in[1] = SBC_HOLD_FOREVER; in[2] = 0x1F; sbc_guest_light(&g, in, sizeof in);
+    for (i = on = 0; i < 2500; i++) { sbc_guest_tick(&g); sbc_out_init(o); sbc_guest_lamps(&g, &f, o); on += lamp(o, 4) == 15; } CHECK(on > 1200 && on < 1300);
+    in[2] = 0x2F; sbc_guest_light(&g, in, sizeof in); for (i = most = 0; i < 250; i++) { sbc_guest_tick(&g); sbc_out_init(o); sbc_guest_lamps(&g, &f, o); if (lamp(o, 4) > most) most = lamp(o, 4); } CHECK(most == 15);
+    in[1] = SBC_HOLD_RELEASE; sbc_guest_light(&g, in, sizeof in); sbc_out_init(o); sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 4) == 0);
+    in[2] = 0x3F; CHECK(!sbc_guest_light(&g, in, sizeof in)); CHECK(!sbc_guest_light(&g, in, 7));
+    /* A show: the lamps it does not use stay as they are; it ends by itself. */
+    CHECK(sbc_guest_play(&g, play, sizeof play)); sbc_out_init(o); sbc_out_set_lamp(o, 10, 7); sbc_guest_lamps(&g, &f, o); CHECK(lamp(o, 10) == 7 && lamp(o, SBC_BTN_WEAPON_MAIN + 1) == 15);
+    for (i = 0; i < 250; i++) sbc_guest_tick(&g); CHECK(g.show == 0);
+    play[1] = SBC_HOLD_FOREVER; sbc_guest_play(&g, play, sizeof play); for (i = 0; i < 70000; i++) sbc_guest_tick(&g); CHECK(g.show); play[1] = 0; sbc_guest_play(&g, play, sizeof play); CHECK(!g.show);
+    play[2] = SBC_WAVE_COUNT; CHECK(!sbc_guest_play(&g, play, sizeof play));
 }
 
 static void test_features(void)
@@ -505,12 +711,17 @@ static void test_features(void)
 static void test_descriptor(void)
 {
     uint8_t d[SBC_HID_DESCRIPTOR_MAX]; int has;
-    for (has = 0; has < 8; has++) {
-        int want[3][11] = { {0}, {0, 0, SBC_HID_LAMPS_LEN}, {0, 0, 0, SBC_HID_SETTINGS_LEN, SBC_HID_CAL_LEN, SBC_HID_STATUS_LEN, SBC_HID_PROFILE_LEN, 0, SBC_HID_MAP_LEN} };
-        int bits[3][11] = {{0}}, id = 0, size = 0, count = 0, depth = 0, k, i; size_t p = 0, len = sbc_hid_descriptor(d, (uint8_t)has);
+    for (has = 0; has < 32; has++) {
+        int want[3][19] = { {0}, {0, 0, SBC_HID_LAMPS_LEN}, {0, 0, 0, SBC_HID_SETTINGS_LEN, SBC_HID_CAL_LEN, SBC_HID_STATUS_LEN, SBC_HID_PROFILE_LEN, 0, SBC_HID_MAP_LEN} };
+        int bits[3][19] = {{0}}, id = 0, size = 0, count = 0, depth = 0, k, i; size_t p = 0, len = sbc_hid_descriptor(d, (uint8_t)has);
         if (has & SBC_HAS_JOY) want[0][SBC_HID_ID_INPUT] = SBC_HID_INPUT_LEN;
         if (has & SBC_HAS_PAD) { want[0][SBC_HID_ID_PAD] = SBC_HID_PAD_LEN; want[1][SBC_HID_ID_RUMBLE] = SBC_HID_RUMBLE_LEN; }
         if (has & SBC_HAS_KEY) want[0][SBC_HID_ID_KEYS] = SBC_HID_KEYS_LEN;
+        if (has & SBC_HAS_MOUSE) want[0][SBC_HID_ID_MOUSE] = SBC_HID_MOUSE_LEN;
+        if (has & SBC_HAS_POINTER) want[0][SBC_HID_ID_POINTER] = SBC_HID_POINTER_LEN;
+        want[1][SBC_HID_ID_LIGHT] = SBC_HID_LIGHT_LEN; want[1][SBC_HID_ID_PLAY] = SBC_HID_PLAY_LEN;
+        want[2][SBC_HID_ID_LAYER] = SBC_HID_LAYER_LEN; want[2][SBC_HID_ID_MACROS] = SBC_HID_MACROS_LEN;
+        want[2][SBC_HID_ID_CURVES] = SBC_HID_CURVES_LEN; want[2][SBC_HID_ID_SHOW] = SBC_HID_SHOW_LEN;
         while (p < len) {
             uint8_t h = d[p]; int n = (h & 3) == 3 ? 4 : h & 3; uint32_t v = 0;
             for (i = 0; i < n; i++) v |= (uint32_t)d[p + 1 + i] << (8 * i);
@@ -524,14 +735,16 @@ static void test_descriptor(void)
             }
         }
         CHECK(p == len && depth == 0);
-        for (k = 0; k < 3; k++) for (i = 0; i < 11; i++) CHECK(bits[k][i] == (want[k][i] ? 8 * (want[k][i] - 1) : 0));
+        for (k = 0; k < 3; k++) for (i = 0; i < 19; i++) CHECK(bits[k][i] == (want[k][i] ? 8 * (want[k][i] - 1) : 0));
     }
+    CHECK(SBC_HID_LAYER_LEN <= SBC_HID_FEATURE_MAX && SBC_HID_MACROS_LEN <= SBC_HID_FEATURE_MAX && SBC_HID_SHOW_LEN <= SBC_HID_FEATURE_MAX);
+    CHECK(SBC_HID_LIGHT_LEN < SBC_HID_LAMPS_LEN); /* old programs write reports of the longest length */
     CHECK(SBC_HID_MAP_LEN <= SBC_HID_FEATURE_MAX && SBC_HID_STATUS_LEN <= SBC_HID_FEATURE_MAX);
 }
 
 int main(void)
 {
-    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_features(); test_descriptor();
+    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_curves(); test_layer(); test_dials(); test_macros(); test_mouse(); test_shows(); test_guest(); test_features(); test_descriptor();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

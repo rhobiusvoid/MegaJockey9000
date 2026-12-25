@@ -21,6 +21,10 @@
 #define REG_CALIBRATION L"Calibration"
 #define REG_PROFILE     L"LightProfile"
 #define REG_MAP         L"Controls"
+#define REG_LAYER       L"SecondControls"
+#define REG_MACROS      L"Macros"
+#define REG_CURVES      L"Curves"
+#define REG_SHOW        L"LightShow"
 
 typedef struct {
     WDFQUEUE     ReadQueue;     /* pending IOCTL_HID_READ_REPORT requests     */
@@ -39,13 +43,15 @@ typedef struct {
     BOOLEAN      HaveState;
     UINT8        Raw[SBC_USB_IN_LEN];
     UINT32       Counter;
-    SBC_MAP      Map;
+    SBC_CONTROLS Controls;
     SBC_MAPPER   Mapper;
     UINT8        Devices;       /* SBC_HAS_* that Windows has been told about */
     BOOLEAN      NeedsRestart;  /* the map needs other devices                */
     UINT16       LetGo;         /* reports left to send nothing pressed       */
     SBC_REPORTS  Reports;
+    SBC_MOUSE    Mouse;         /* moved since the last mouse report          */
     UINT8        Fresh;         /* SBC_HAS_* whose report hidclass has not had */
+    SBC_GUEST    Guest;
     SBC_COMBO_WATCH Combo;
     UINT8        ComboCount;    /* times it was completed; mjctl's service acts */
     UINT8        AppLamps[SBC_USB_OUT_LEN];
@@ -126,6 +132,7 @@ static void LampsCompute(DEVICE_CONTEXT *c)
     if (c->AppOwnsLamps && GetTickCount64() >= c->AppUntil) c->AppOwnsLamps = FALSE;
     if (c->AppOwnsLamps)   memcpy(c->LampsWanted, c->AppLamps, SBC_USB_OUT_LEN);
     else if (c->HaveState) sbc_out_auto(c->LampsWanted, &c->State, &c->Panel, &c->Profile, &c->Settings);
+    sbc_guest_lamps(&c->Guest, &c->Profile, c->LampsWanted);
     sbc_combo_lamps(&c->Combo, c->Settings.combo, c->LampsWanted);
 }
 
@@ -154,7 +161,13 @@ static void InputDeliver(DEVICE_CONTEXT *c)
 
         WdfSpinLockAcquire(c->Lock);
         if (c->Fresh && NT_SUCCESS(WdfIoQueueRetrieveNextRequest(c->ReadQueue, &request))) {
-            if (c->Fresh & SBC_HAS_KEY)      { memcpy(report, c->Reports.keys, len = SBC_HID_KEYS_LEN); c->Fresh &= ~SBC_HAS_KEY; }
+            if (c->Fresh & SBC_HAS_MOUSE) {
+                sbc_mouse_take(&c->Mouse, report);
+                len = SBC_HID_MOUSE_LEN;
+                if (!c->Mouse.x && !c->Mouse.y && !c->Mouse.wheel && !c->Mouse.pan) c->Fresh &= ~SBC_HAS_MOUSE;
+            }
+            else if (c->Fresh & SBC_HAS_POINTER) { memcpy(report, c->Reports.pointer, len = SBC_HID_POINTER_LEN); c->Fresh &= ~SBC_HAS_POINTER; }
+            else if (c->Fresh & SBC_HAS_KEY) { memcpy(report, c->Reports.keys, len = SBC_HID_KEYS_LEN); c->Fresh &= ~SBC_HAS_KEY; }
             else if (c->Fresh & SBC_HAS_PAD) { memcpy(report, c->Reports.pad, len = SBC_HID_PAD_LEN); c->Fresh &= ~SBC_HAS_PAD; }
             else                             { memcpy(report, c->Reports.joy, len = SBC_HID_INPUT_LEN); c->Fresh = 0; }
         }
@@ -162,6 +175,20 @@ static void InputDeliver(DEVICE_CONTEXT *c)
         if (!request) return;
         CompleteWith(request, report, len);
     }
+}
+
+/* Lock held. A mouse only reports movement, and none of it twice. */
+static void MouseFeed(DEVICE_CONTEXT *c, const SBC_REPORTS *r)
+{
+    if (r->mouse.x || r->mouse.y || r->mouse.wheel || r->mouse.pan || r->mouse.buttons != c->Mouse.buttons) c->Fresh |= SBC_HAS_MOUSE;
+    c->Mouse.x += r->mouse.x;
+    c->Mouse.y += r->mouse.y;
+    c->Mouse.wheel += r->mouse.wheel;
+    c->Mouse.pan += r->mouse.pan;
+    c->Mouse.buttons = r->mouse.buttons;
+    if (r->pointed) c->Fresh |= SBC_HAS_POINTER;
+    if (c->Devices & SBC_HAS_MOUSE) return;
+    RtlZeroMemory(&c->Mouse, sizeof(c->Mouse)); /* or it would add up for good */
 }
 
 /* Lock held. Notices the mode switch combo. */
@@ -188,22 +215,25 @@ void EvtUsbRead(WDFUSBPIPE Pipe, WDFMEMORY Buffer, size_t Length, WDFCONTEXT Con
     WdfSpinLockAcquire(c->Lock);
     memcpy(c->Raw, raw, SBC_USB_IN_LEN);
     c->Counter++;
-    c->State = s;
     /* A restart may follow: let go of everything first, or Windows would keep it
      * pressed. Without mjctl's service there is none, so carry on after that. */
     if (c->LetGo) { c->LetGo--; sbc_reports_neutral(&r); }
-    else          sbc_map_run(&c->Mapper, &c->Map, &s, c->Cal, &r);
+    else          sbc_map_run(&c->Mapper, &c->Controls, &s, c->Cal, &r);
+    s.modes = c->Mapper.modes;
+    c->State = s;
     /* Send changes at once, and repeat an unchanged state every 100 ms so that
      * a program which has only just started reading learns it too. */
     all = !c->HaveState || c->Counter % 25 == 0;
     if (all || memcmp(r.joy, c->Reports.joy, sizeof(r.joy)) != 0)    c->Fresh |= SBC_HAS_JOY;
     if (all || memcmp(r.pad, c->Reports.pad, sizeof(r.pad)) != 0)    c->Fresh |= SBC_HAS_PAD;
     if (all || memcmp(r.keys, c->Reports.keys, sizeof(r.keys)) != 0) c->Fresh |= SBC_HAS_KEY;
+    MouseFeed(c, &r);
     c->Fresh &= c->Devices;
     c->Reports = r;
     c->HaveState = TRUE;
     ComboFeed(c, &s);
     sbc_panel_feed(&c->Panel, &c->Profile, &s);
+    sbc_guest_tick(&c->Guest);
     LampsCompute(c);
     WdfSpinLockRelease(c->Lock);
 
@@ -241,32 +271,37 @@ static NTSTATUS RegSave(WDFDEVICE Device, PCWSTR name, const void *data, ULONG l
     return status;
 }
 
+/* Bytes read, 0 if there is nothing usable. */
+static ULONG RegLoad(WDFKEY key, PCWSTR name, UINT8 data[SBC_HID_FEATURE_MAX])
+{
+    UNICODE_STRING n;
+    ULONG len = 0, type = 0;
+    RtlInitUnicodeString(&n, name);
+    if (!NT_SUCCESS(WdfRegistryQueryValue(key, &n, SBC_HID_FEATURE_MAX, data, &len, &type)) || type != REG_BINARY) return 0;
+    return len;
+}
+
 static void ConfigLoad(WDFDEVICE Device, DEVICE_CONTEXT *c)
 {
-    UINT8 settings[SBC_HID_SETTINGS_LEN], cal[SBC_HID_CAL_LEN], profile[SBC_HID_PROFILE_LEN], map[SBC_HID_MAP_LEN], flags;
-    UNICODE_STRING n;
-    ULONG len, type;
+    UINT8 b[SBC_HID_FEATURE_MAX], flags;
+    ULONG len;
     WDFKEY key;
 
     sbc_settings_defaults(&c->Settings);
     sbc_cal_defaults(c->Cal);
     sbc_profile_defaults(&c->Profile);
-    sbc_map_defaults(&c->Map);
+    sbc_controls_defaults(&c->Controls);
     if (!NT_SUCCESS(RegOpen(Device, KEY_READ, &key))) return;
 
     /* Stored as the HID reports themselves; the decoders reject bad data. */
-    RtlInitUnicodeString(&n, REG_SETTINGS);
-    if (NT_SUCCESS(WdfRegistryQueryValue(key, &n, sizeof(settings), settings, &len, &type)) && type == REG_BINARY)
-        sbc_settings_decode(settings, len, &c->Settings, &flags);
-    RtlInitUnicodeString(&n, REG_CALIBRATION);
-    if (NT_SUCCESS(WdfRegistryQueryValue(key, &n, sizeof(cal), cal, &len, &type)) && type == REG_BINARY)
-        sbc_cal_decode(cal, len, c->Cal, &flags);
-    RtlInitUnicodeString(&n, REG_PROFILE);
-    if (NT_SUCCESS(WdfRegistryQueryValue(key, &n, sizeof(profile), profile, &len, &type)) && type == REG_BINARY)
-        if (!sbc_profile_upgrade(profile, len, &c->Profile)) sbc_profile_decode(profile, len, &c->Profile, &flags);
-    RtlInitUnicodeString(&n, REG_MAP);
-    if (NT_SUCCESS(WdfRegistryQueryValue(key, &n, sizeof(map), map, &len, &type)) && type == REG_BINARY)
-        sbc_map_decode(map, len, &c->Map, &flags);
+    if ((len = RegLoad(key, REG_SETTINGS, b)) != 0)    sbc_settings_decode(b, len, &c->Settings, &flags);
+    if ((len = RegLoad(key, REG_CALIBRATION, b)) != 0) sbc_cal_decode(b, len, c->Cal, &flags);
+    if ((len = RegLoad(key, REG_CURVES, b)) != 0)      sbc_curves_decode(b, len, c->Controls.curve, &flags);
+    if ((len = RegLoad(key, REG_PROFILE, b)) != 0 && !sbc_profile_upgrade(b, len, &c->Profile)) sbc_profile_decode(b, len, &c->Profile, &flags);
+    if ((len = RegLoad(key, REG_SHOW, b)) != 0)        sbc_show_decode(b, len, &c->Profile.show, &flags);
+    if ((len = RegLoad(key, REG_MAP, b)) != 0)         sbc_map_decode(b, len, &c->Controls.map, &flags);
+    if ((len = RegLoad(key, REG_LAYER, b)) != 0)       sbc_layer_decode(b, len, &c->Controls.layer, &flags);
+    if ((len = RegLoad(key, REG_MACROS, b)) != 0)      sbc_macros_decode(b, len, &c->Controls.macros, &flags);
     WdfRegistryClose(key);
 }
 
@@ -290,6 +325,8 @@ static void HidGetReport(DEVICE_CONTEXT *c, WDFREQUEST Request, BOOLEAN feature)
         else if (*id == SBC_HID_ID_INPUT) memcpy(out, c->Reports.joy, len = SBC_HID_INPUT_LEN);
         else if (*id == SBC_HID_ID_KEYS)  memcpy(out, c->Reports.keys, len = SBC_HID_KEYS_LEN);
         else if (*id == SBC_HID_ID_PAD)   memcpy(out, c->Reports.pad, len = SBC_HID_PAD_LEN);
+        else if (*id == SBC_HID_ID_MOUSE) { out[0] = SBC_HID_ID_MOUSE; out[1] = c->Mouse.buttons; len = SBC_HID_MOUSE_LEN; }
+        else if (*id == SBC_HID_ID_POINTER) memcpy(out, c->Reports.pointer, len = SBC_HID_POINTER_LEN);
     } else if (*id == SBC_HID_ID_SETTINGS) {
         sbc_settings_encode(out, &c->Settings, 0);
         len = SBC_HID_SETTINGS_LEN;
@@ -308,10 +345,23 @@ static void HidGetReport(DEVICE_CONTEXT *c, WDFREQUEST Request, BOOLEAN feature)
         out[55] = c->ComboCount;
         out[56] = c->Devices;
         out[57] = c->NeedsRestart;
+        out[58] = c->Mapper.modes;
         len = SBC_HID_STATUS_LEN;
     } else if (*id == SBC_HID_ID_MAP) {
-        sbc_map_encode(out, &c->Map, 0);
+        sbc_map_encode(out, &c->Controls.map, 0);
         len = SBC_HID_MAP_LEN;
+    } else if (*id == SBC_HID_ID_LAYER) {
+        sbc_layer_encode(out, &c->Controls.layer, 0);
+        len = SBC_HID_LAYER_LEN;
+    } else if (*id == SBC_HID_ID_MACROS) {
+        sbc_macros_encode(out, &c->Controls.macros, 0);
+        len = SBC_HID_MACROS_LEN;
+    } else if (*id == SBC_HID_ID_CURVES) {
+        sbc_curves_encode(out, c->Controls.curve, 0);
+        len = SBC_HID_CURVES_LEN;
+    } else if (*id == SBC_HID_ID_SHOW) {
+        sbc_show_encode(out, &c->Profile.show, 0);
+        len = SBC_HID_SHOW_LEN;
     } else if (*id == SBC_HID_ID_PROFILE) {
         sbc_profile_encode(out, &c->Profile, 0);
         len = SBC_HID_PROFILE_LEN;
@@ -350,6 +400,10 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
         memcpy(c->AppLamps + 2, in + 2, SBC_USB_OUT_LEN - 2);
     } else if (!feature && id == SBC_HID_ID_RUMBLE) {
         ok = 1; /* no motors */
+    } else if (!feature && id == SBC_HID_ID_LIGHT) {
+        ok = sbc_guest_light(&c->Guest, in, len);
+    } else if (!feature && id == SBC_HID_ID_PLAY) {
+        ok = sbc_guest_play(&c->Guest, in, len);
     } else if (feature && id == SBC_HID_ID_SETTINGS) {
         SBC_SETTINGS old = c->Settings;
         ok = sbc_settings_decode(in, len, &c->Settings, &flags);
@@ -368,14 +422,24 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
         c->Panel.preview = 0;
         if (ok && flags & SBC_FLAG_IDLE_NOW) sbc_panel_preview(&c->Panel, &c->State);
         if (ok && flags & SBC_FLAG_SKIP) c->Panel.step = SBC_RUNNING;
-    } else if (feature && id == SBC_HID_ID_MAP) {
-        ok = sbc_map_decode(in, len, &c->Map, &flags);
+    } else if (feature && id == SBC_HID_ID_CURVES) {
+        ok = sbc_curves_decode(in, len, c->Controls.curve, &flags);
+    } else if (feature && id == SBC_HID_ID_SHOW) {
+        ok = sbc_show_decode(in, len, &c->Profile.show, &flags);
+    } else if (feature && (id == SBC_HID_ID_MAP || id == SBC_HID_ID_LAYER || id == SBC_HID_ID_MACROS)) {
+        ok = id == SBC_HID_ID_MAP   ? sbc_map_decode(in, len, &c->Controls.map, &flags)
+           : id == SBC_HID_ID_LAYER ? sbc_layer_decode(in, len, &c->Controls.layer, &flags)
+                                    : sbc_macros_decode(in, len, &c->Controls.macros, &flags);
         if (ok) {
+            /* What was half done belongs to the old controls. */
+            RtlZeroMemory(&c->Mapper, sizeof(c->Mapper));
+            if (!(flags & SBC_FLAG_MORE)) {
+                /* Windows reads the list of devices once, at the start. mjctl's
+                 * service sees this in the status report and restarts us. */
+                c->NeedsRestart = sbc_map_devices(&c->Controls) != c->Devices;
+                if (c->NeedsRestart) c->LetGo = 250;
+            }
             flags |= SBC_FLAG_SAVE;
-            /* Windows reads the list of devices once, at the start. mjctl's
-             * service sees this in the status report and restarts us. */
-            c->NeedsRestart = sbc_map_devices(&c->Map) != c->Devices;
-            if (c->NeedsRestart) c->LetGo = 250;
         }
     }
     if (ok) LampsCompute(c);
@@ -386,6 +450,10 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
     if (flags & SBC_FLAG_SAVE)
         status = id == SBC_HID_ID_CAL     ? RegSave(Device, REG_CALIBRATION, in, SBC_HID_CAL_LEN)
                : id == SBC_HID_ID_MAP     ? RegSave(Device, REG_MAP, in, SBC_HID_MAP_LEN)
+               : id == SBC_HID_ID_LAYER   ? RegSave(Device, REG_LAYER, in, SBC_HID_LAYER_LEN)
+               : id == SBC_HID_ID_MACROS  ? RegSave(Device, REG_MACROS, in, SBC_HID_MACROS_LEN)
+               : id == SBC_HID_ID_CURVES  ? RegSave(Device, REG_CURVES, in, SBC_HID_CURVES_LEN)
+               : id == SBC_HID_ID_SHOW    ? RegSave(Device, REG_SHOW, in, SBC_HID_SHOW_LEN)
                : id == SBC_HID_ID_PROFILE ? RegSave(Device, REG_PROFILE, in, SBC_HID_PROFILE_LEN)
                                           : RegSave(Device, REG_SETTINGS, in, SBC_HID_SETTINGS_LEN);
     LampsKick(c);
@@ -535,6 +603,8 @@ NTSTATUS EvtD0Entry(WDFDEVICE Device, WDF_POWER_DEVICE_STATE Previous)
     sbc_out_init(c->LampsWanted);
     sbc_panel_init(&c->Panel, c->Settings.startup);
     RtlZeroMemory(&c->Mapper, sizeof(c->Mapper));
+    RtlZeroMemory(&c->Mouse, sizeof(c->Mouse));
+    RtlZeroMemory(&c->Guest, sizeof(c->Guest));
     sbc_reports_neutral(&c->Reports);
     c->HaveState = c->LampsKnown = c->LampBusy = FALSE;
     c->Fresh = 0;
@@ -601,7 +671,7 @@ NTSTATUS EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT Init)
     status = WdfSpinLockCreate(&attr, &c->Lock);
     if (!NT_SUCCESS(status)) return status;
     ConfigLoad(device, c);
-    c->Devices = sbc_map_devices(&c->Map);
+    c->Devices = sbc_map_devices(&c->Controls);
 
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queue, WdfIoQueueDispatchParallel);
     queue.EvtIoDeviceControl = EvtIoctl;

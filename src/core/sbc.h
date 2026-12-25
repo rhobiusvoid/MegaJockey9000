@@ -18,7 +18,7 @@ extern "C" {
 #define SBC_PID 0xD000
 
 #define SBC_DRIVER_VERSION_MAJOR 0
-#define SBC_DRIVER_VERSION_MINOR 4
+#define SBC_DRIVER_VERSION_MINOR 5
 
 /* ---- USB side ---------------------------------------------------------- */
 
@@ -66,13 +66,19 @@ typedef struct {
     uint16_t axis[SBC_AXIS_COUNT];  /* unsigned; centred axes rest near 8000h */
     uint8_t  tuner;                 /* 0..15                                  */
     int8_t   gear;                  /* R -2, N -1, between 0, 1..5            */
+    uint8_t  modes;                 /* SBC_MODE_*, set by whoever runs the map */
 } SBC_STATE;
 
 /* Everything that is either on or off, in one numbering: the 39 buttons, then
- * gears R N 1-5, then tuner positions 0-15. Also the joystick button order. */
+ * gears R N 1-5, then tuner positions 0-15. Also the joystick button order.
+ * Two more that lamps can follow: the second set of controls, and the mouse. */
 #define SBC_CTL_GEAR_R  39
 #define SBC_CTL_TUNER_0 46
 #define SBC_CTL_COUNT   62
+#define SBC_CTL_SHIFTED 62
+#define SBC_CTL_MOUSE   63
+#define SBC_MODE_SHIFTED 1
+#define SBC_MODE_MOUSE   2
 uint64_t sbc_controls(const SBC_STATE *s);
 
 /* Returns 1 and fills *s if raw is a well-formed input report, else 0. */
@@ -88,6 +94,15 @@ typedef struct {
 void     sbc_cal_defaults(SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 int      sbc_cal_valid(const SBC_AXIS_CAL *c);
 uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c);
+
+/* How a control answers, applied after calibration. curve bends it: positive is
+ * finer near rest, negative quicker. start is where it jumps to as soon as it
+ * leaves rest, for games with a dead zone of their own. All in percent. */
+typedef struct { int8_t curve; uint8_t start, end; } SBC_CURVE;
+
+void     sbc_curve_defaults(SBC_CURVE c[SBC_AXIS_COUNT]);
+int      sbc_curve_valid(const SBC_CURVE *c);
+uint16_t sbc_curve_apply(uint16_t v, int axis, const SBC_CURVE *c);
 
 /* Measures calibration by watching the controls move, with no need to be told
  * what the user is doing. Feed it states; an axis is done once it has been to
@@ -164,9 +179,22 @@ enum { /* start-up steps                arg          time                     */
     SBC_STEP_COUNT
 };
 enum { SBC_SWEEP_GAME, SBC_SWEEP_REVERSE, SBC_SWEEP_SCATTER, SBC_SWEEP_COUNT };
-/* The two light shows in Line of Contact: its title screen, and a busier one. */
-enum { SBC_WAVE_ROLL, SBC_WAVE_FLICKER, SBC_WAVE_COUNT };
-enum { SBC_IDLE_NOTHING, SBC_IDLE_DARK, SBC_IDLE_WAVE, SBC_IDLE_BREATHE, SBC_IDLE_FLICKER, SBC_IDLE_COUNT };
+/* The two light shows in Line of Contact: its title screen, and a busier one.
+ * Then our own, and the one made by the user. */
+enum { SBC_WAVE_ROLL, SBC_WAVE_FLICKER, SBC_WAVE_RADAR, SBC_WAVE_ALARM, SBC_WAVE_AMMO, SBC_WAVE_OWN, SBC_WAVE_COUNT };
+enum { SBC_IDLE_NOTHING, SBC_IDLE_DARK, SBC_IDLE_WAVE, SBC_IDLE_BREATHE, SBC_IDLE_FLICKER,
+       SBC_IDLE_RADAR, SBC_IDLE_ALARM, SBC_IDLE_AMMO, SBC_IDLE_OWN, SBC_IDLE_COUNT };
+
+/* The user's own light show: pictures played one after the other, over and over. */
+#define SBC_SHOW_FRAMES 36
+typedef struct {
+    uint64_t lamps; /* bit n = lamp SBC_LAMP_FIRST + n                       */
+    uint8_t  level; /* 0..15                                                 */
+    uint8_t  fade;  /* 1 = change over from the picture before, all the while */
+    uint8_t  time;  /* 1..255 frames, 30 a second                            */
+} SBC_FRAME;
+typedef struct { uint8_t count; SBC_FRAME frame[SBC_SHOW_FRAMES]; } SBC_SHOW;
+int sbc_show_valid(const SBC_SHOW *s);
 
 typedef struct { uint8_t type, arg, time; } SBC_STEP;
 
@@ -189,6 +217,7 @@ typedef struct {
     uint8_t   step_count;
     SBC_STEP  step[SBC_MAX_STEPS];
     SBC_LIGHT light[SBC_LAMP_BUTTONS]; /* from Eject                          */
+    SBC_SHOW  show;             /* has a report of its own                    */
 } SBC_PROFILE;
 
 void sbc_profile_defaults(SBC_PROFILE *f);
@@ -222,6 +251,7 @@ typedef struct {
     uint8_t  startup, tuner;
     uint8_t  show;    /* light show covering the panel: SBC_WAVE_* + 1        */
     uint8_t  preview; /* 1 = idle lights now, until something is touched     */
+    uint32_t show_from; /* ticks when the show began                          */
     int8_t   gear;
 } SBC_PANEL;
 
@@ -235,6 +265,26 @@ void sbc_panel_preview(SBC_PANEL *p, const SBC_STATE *s);
 /* The panel as it should look now. */
 void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
                   const SBC_PANEL *p, const SBC_PROFILE *f, const SBC_SETTINGS *cfg);
+
+/* ---- Lights from games -------------------------------------------------- */
+
+/* Programs can light single lamps, or play a show, on top of everything else.
+ * The other lamps carry on as usual. */
+enum { SBC_GUEST_STEADY, SBC_GUEST_BLINK, SBC_GUEST_PULSE, SBC_GUEST_COUNT };
+
+typedef struct {
+    struct { uint8_t level, effect; uint16_t left; } lamp[SBC_PANEL_LAMPS]; /* USB reports left, FFFF = until told */
+    uint8_t  show;      /* SBC_WAVE_* + 1, 0 = none */
+    uint16_t show_left;
+    uint32_t clock, show_from;
+} SBC_GUEST;
+
+/* Take the content of output reports 17 and 18. Return 0 if it is invalid. */
+int  sbc_guest_light(SBC_GUEST *g, const uint8_t *in, size_t len);
+int  sbc_guest_play(SBC_GUEST *g, const uint8_t *in, size_t len);
+/* Once per USB report. */
+void sbc_guest_tick(SBC_GUEST *g);
+void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_USB_OUT_LEN]);
 
 /* ---- HID side ---------------------------------------------------------- */
 
@@ -257,6 +307,7 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
 #define SBC_FLAG_RESTART       0x02 /* reports 3 and 6: play start-up again   */
 #define SBC_FLAG_IDLE_NOW      0x04 /* report 6: idle lights until touched    */
 #define SBC_FLAG_SKIP          0x08 /* report 6: end start-up now             */
+#define SBC_FLAG_MORE          0x10 /* reports 11, 12: report 8 follows, so do not restart yet */
 
 /* Report 3, feature: [1] flags, [2] mode, [3] pressed, [4] idle, [5] gear,
  * [6] startup, [7] nocombo, [8..12] the combo's buttons, bit n = button n, or
@@ -272,9 +323,10 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
  * holds the lights, [4] start-up step or SBC_RUNNING, [5..8] USB report counter
  * u32le, [9..34] last raw report, [35..54] lamps now, laid out as in report 2,
  * [55] times the mode switch combo was held, [56] SBC_HAS_*, [57] 1 if the map
- * needs other devices than those: the USB device has to be restarted */
+ * needs other devices than those: the USB device has to be restarted,
+ * [58] SBC_MODE_* now on */
 #define SBC_HID_ID_STATUS      5
-#define SBC_HID_STATUS_LEN     58
+#define SBC_HID_STATUS_LEN     59
 
 /* Report 6, feature: [1] flags, then the profile: attack, release, pulse,
  * restart, idle minutes, idle effect, step count, 12 x {type, arg, time},
@@ -305,12 +357,53 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
 #define SBC_HID_ID_RUMBLE      10
 #define SBC_HID_RUMBLE_LEN     9
 
+/* Report 11, feature: the second set of controls, and what is not about a single
+ * control. [1] flags, [2] shift control + 1, [3] shift way, [4] mouse switch + 1,
+ * [5] its way, [6..25] {way, up kind, code, down kind, code} for gear lever and
+ * tuner, first set and second, then 62 controls and 8 axes as in report 8.
+ * Always saved. */
+#define SBC_HID_ID_LAYER       11
+#define SBC_HID_LAYER_LEN      (6 + 20 + 2 * SBC_CTL_COUNT + 4 * SBC_AXIS_COUNT)
+
+/* Report 12, feature: [1] flags, 16 x {steps, end}, 72 x {kind | hold << 4, code,
+ * time}. Always saved. */
+#define SBC_HID_ID_MACROS      12
+#define SBC_HID_MACROS_LEN     (2 + 2 * SBC_MACRO_COUNT + 3 * SBC_MACRO_STEPS)
+
+/* Report 13, input: a mouse. [1] buttons, [2..5] x, y s16le, [6] wheel, [7] pan */
+#define SBC_HID_ID_MOUSE       13
+#define SBC_HID_MOUSE_LEN      8
+
+/* Report 14, input: a pointer. [1] 0, [2..5] x, y 0..32767, the whole screen */
+#define SBC_HID_ID_POINTER     14
+#define SBC_HID_POINTER_LEN    6
+
+/* Report 15, feature: [1] flags, 8 x {curve, start, end} */
+#define SBC_HID_ID_CURVES      15
+#define SBC_HID_CURVES_LEN     (2 + 3 * SBC_AXIS_COUNT)
+
+/* Report 16, feature: [1] flags, [2] pictures, 36 x {lamps:5, level | fade << 4, time} */
+#define SBC_HID_ID_SHOW        16
+#define SBC_HID_SHOW_LEN       (3 + 7 * SBC_SHOW_FRAMES)
+
+/* Report 17, output: [1] hold as in report 2, [2] level | SBC_GUEST_* << 4,
+ * [3..7] lamps, bit n = lamp SBC_LAMP_FIRST + n */
+#define SBC_HID_ID_LIGHT       17
+#define SBC_HID_LIGHT_LEN      8
+
+/* Report 18, output: [1] hold as in report 2, [2] SBC_WAVE_* */
+#define SBC_HID_ID_PLAY        18
+#define SBC_HID_PLAY_LEN       3
+
 /* Windows wants every feature transfer to use the longest report's length. */
 #define SBC_HID_FEATURE_MAX    SBC_HID_PROFILE_LEN
 
 /* ---- What each control sends -------------------------------------------- */
 
-enum { SBC_SEND_JOY, SBC_SEND_NOTHING, SBC_SEND_KEY, SBC_SEND_PAD, SBC_SEND_COUNT };
+enum { SBC_SEND_JOY, SBC_SEND_NOTHING, SBC_SEND_KEY, SBC_SEND_PAD, SBC_SEND_MOUSE,
+       SBC_SEND_MACRO, /* controls only                       */
+       SBC_SEND_SAME,  /* second set only: as in the first     */
+       SBC_SEND_COUNT };
 enum { SBC_WHILE_ON, SBC_TAP_ON, SBC_TAP_BOTH, SBC_WHEN_COUNT };
 
 enum { /* SBC_SEND_PAD codes for controls */
@@ -322,6 +415,18 @@ enum { /* SBC_SEND_PAD codes for axes */
     SBC_PAD_LX, SBC_PAD_LY, SBC_PAD_RX, SBC_PAD_RY, SBC_PAD_AXIS_LT, SBC_PAD_AXIS_RT, SBC_PAD_AXES
 };
 
+enum { /* SBC_SEND_MOUSE codes for controls. The wheel repeats while held. */
+    SBC_MOUSE_LEFT, SBC_MOUSE_RIGHT, SBC_MOUSE_MIDDLE, SBC_MOUSE_BACK, SBC_MOUSE_FORWARD,
+    SBC_MOUSE_WHEEL_UP, SBC_MOUSE_WHEEL_DOWN, SBC_MOUSE_WHEEL_LEFT, SBC_MOUSE_WHEEL_RIGHT, SBC_MOUSE_COUNT
+};
+enum { SBC_MOUSE_X, SBC_MOUSE_Y, SBC_MOUSE_WHEEL, SBC_MOUSE_PAN, SBC_MOUSE_AXES }; /* and for axes */
+enum { /* what an axis does with the mouse */
+    SBC_MOUSE_SPEED,  /* further out is faster: for levers that spring back   */
+    SBC_MOUSE_FOLLOW, /* the pointer moves as the lever does                  */
+    SBC_MOUSE_PLACE,  /* each place of the lever is a place on the screen     */
+    SBC_MOUSE_WAYS
+};
+
 typedef struct {
     uint8_t kind; /* SBC_SEND_*                                               */
     uint8_t when; /* SBC_WHILE_ON or SBC_TAP_*                                */
@@ -331,8 +436,10 @@ typedef struct {
 typedef struct {
     uint8_t kind;  /* SBC_SEND_*                                              */
     uint8_t a, b;  /* key: usages for the low and high end, 0 = none
-                    * pad: SBC_PAD_LX.., 1 = reversed                         */
-    uint8_t level; /* key: percent of the way before it counts, 5..95         */
+                    * pad: SBC_PAD_LX.., 1 = reversed
+                    * mouse: SBC_MOUSE_X.., reversed | SBC_MOUSE_SPEED.. << 1 */
+    uint8_t level; /* key: percent of the way before it counts, 5..95
+                    * mouse: speed, or share of the screen, 1..100            */
 } SBC_AXIS_ACTION;
 
 #define SBC_MAP_NO_JOYSTICK 0x01 /* hide the joystick from Windows */
@@ -343,34 +450,92 @@ typedef struct {
     SBC_AXIS_ACTION axis[SBC_AXIS_COUNT];
 } SBC_MAP;
 
+/* A control that puts something on: for as long as it is on, or at each press. */
+enum { SBC_ON_WHILE, SBC_ON_PRESS, SBC_ON_COUNT };
+
+/* Gear lever and tuner can also send something at each move, up or down. */
+enum { SBC_DIAL_GEAR, SBC_DIAL_TUNER, SBC_DIALS };
+enum { SBC_DIAL_PLACES, SBC_DIAL_MOVES, SBC_DIAL_SAME, SBC_DIAL_COUNT }; /* the last in the second set only */
+typedef struct { uint8_t way; SBC_ACTION up, down; } SBC_DIAL;
+
+typedef struct {
+    uint8_t         shift, shift_way;   /* control + 1 that brings in the second set, 0 = none */
+    uint8_t         mouse, mouse_way;   /* control + 1 that switches the mouse on, 0 = always on */
+    SBC_DIAL        dial[2][SBC_DIALS]; /* first set, second set               */
+    SBC_ACTION      control[SBC_CTL_COUNT];
+    SBC_AXIS_ACTION axis[SBC_AXIS_COUNT];
+} SBC_LAYER;
+
+#define SBC_MACRO_COUNT 16
+#define SBC_MACRO_STEPS 72 /* shared by all of them */
+enum { SBC_MACRO_ONCE, SBC_MACRO_REPEAT /* while held */, SBC_MACRO_HOLD /* keeps held steps down until let go */, SBC_MACRO_ENDS };
+typedef struct {
+    uint8_t kind; /* SBC_SEND_*, NOTHING = wait                               */
+    uint8_t hold; /* 1 = stays down until the macro ends                      */
+    uint8_t code;
+    uint8_t time; /* hundredths of a second                                   */
+} SBC_MACRO_STEP;
+typedef struct {
+    struct { uint8_t steps, end; } macro[SBC_MACRO_COUNT]; /* their steps follow each other */
+    SBC_MACRO_STEP step[SBC_MACRO_STEPS];
+} SBC_MACROS;
+
+typedef struct { /* everything about what the controls send */
+    SBC_MAP    map;
+    SBC_LAYER  layer;
+    SBC_MACROS macros;
+    SBC_CURVE  curve[SBC_AXIS_COUNT];
+} SBC_CONTROLS;
+
 void sbc_map_defaults(SBC_MAP *m);
 int  sbc_map_valid(const SBC_MAP *m);
+void sbc_layer_defaults(SBC_LAYER *l);
+int  sbc_layer_valid(const SBC_LAYER *l);
+int  sbc_macros_valid(const SBC_MACROS *m); /* all zero is valid: none */
+void sbc_controls_defaults(SBC_CONTROLS *c);
 
 /* The devices Windows sees for a map; it needs a new descriptor to change them. */
 #define SBC_HAS_JOY 1
 #define SBC_HAS_PAD 2
 #define SBC_HAS_KEY 4
-uint8_t sbc_map_devices(const SBC_MAP *m);
+#define SBC_HAS_MOUSE 8
+#define SBC_HAS_POINTER 16
+uint8_t sbc_map_devices(const SBC_CONTROLS *c);
 
 #define SBC_TAP_REPORTS 20 /* a tap lasts 80 ms */
 
 typedef struct {
     uint64_t was;                  /* controls on in the last report          */
-    uint8_t  tap[SBC_CTL_COUNT];   /* reports left of a tap                   */
+    uint64_t second;               /* ... whose action is from the second set */
+    uint8_t  tap[SBC_CTL_COUNT];   /* reports left of a tap; wheel: since it turned */
     uint8_t  ready;                /* was is meaningful                       */
     uint8_t  axis_on[SBC_AXIS_COUNT]; /* bit 0 low end, bit 1 high end        */
+    uint8_t  modes, pressed_on;    /* SBC_MODE_* on now; ... by a press       */
+    struct { SBC_ACTION act; int8_t at, left; uint8_t clock; } dial[SBC_DIALS];
+    struct { uint8_t on, step; uint16_t clock; } macro[SBC_MACRO_COUNT];
+    int32_t  held_at[SBC_AXIS_COUNT]; /* mouse: where the axis is taken to be */
+    uint8_t  tracking;             /* bit per axis: held_at is meaningful     */
+    int32_t  rest[SBC_MOUSE_AXES]; /* movement too small to send, 1/32768     */
+    uint16_t place[2];             /* pointer                                 */
 } SBC_MAPPER;
+
+typedef struct { int32_t x, y, wheel, pan; uint8_t buttons; } SBC_MOUSE; /* moved by */
 
 typedef struct {
     uint8_t joy[SBC_HID_INPUT_LEN];
     uint8_t keys[SBC_HID_KEYS_LEN];
     uint8_t pad[SBC_HID_PAD_LEN];
+    uint8_t pointer[SBC_HID_POINTER_LEN];
+    uint8_t pointed;  /* the pointer has moved: only then send its report */
+    SBC_MOUSE mouse;  /* in this report alone, so add them up until sent  */
 } SBC_REPORTS;
 
 void sbc_reports_neutral(SBC_REPORTS *r);
 /* Call once per USB report with a zeroed mapper to begin with. */
-void sbc_map_run(SBC_MAPPER *w, const SBC_MAP *m, const SBC_STATE *s,
+void sbc_map_run(SBC_MAPPER *w, const SBC_CONTROLS *c, const SBC_STATE *s,
                  const SBC_AXIS_CAL cal[SBC_AXIS_COUNT], SBC_REPORTS *r);
+/* Makes a mouse report and takes what is in it off m. */
+void sbc_mouse_take(SBC_MOUSE *m, uint8_t out[SBC_HID_MOUSE_LEN]);
 
 /* Buttons held together ask for a mode switch: unless changed, these four. At
  * least two, and none of the toggle switches, which stay on by themselves. */
@@ -391,7 +556,7 @@ int  sbc_combo_feed(SBC_COMBO_WATCH *w, uint64_t combo, uint64_t buttons);
 /* Blinks the combo's own lamps while it is being held. */
 void sbc_combo_lamps(const SBC_COMBO_WATCH *w, uint64_t combo, uint8_t out[SBC_USB_OUT_LEN]);
 
-#define SBC_HID_DESCRIPTOR_MAX 512
+#define SBC_HID_DESCRIPTOR_MAX 1024
 size_t sbc_hid_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX], uint8_t devices);
 
 /* Encoders take a full report buffer including the report ID byte.
@@ -404,6 +569,14 @@ int  sbc_profile_decode(const uint8_t *in, size_t len, SBC_PROFILE *f, uint8_t *
 int  sbc_profile_upgrade(const uint8_t *in, size_t len, SBC_PROFILE *f);
 void sbc_map_encode(uint8_t out[SBC_HID_MAP_LEN], const SBC_MAP *m, uint8_t flags);
 int  sbc_map_decode(const uint8_t *in, size_t len, SBC_MAP *m, uint8_t *flags);
+void sbc_layer_encode(uint8_t out[SBC_HID_LAYER_LEN], const SBC_LAYER *l, uint8_t flags);
+int  sbc_layer_decode(const uint8_t *in, size_t len, SBC_LAYER *l, uint8_t *flags);
+void sbc_macros_encode(uint8_t out[SBC_HID_MACROS_LEN], const SBC_MACROS *m, uint8_t flags);
+int  sbc_macros_decode(const uint8_t *in, size_t len, SBC_MACROS *m, uint8_t *flags);
+void sbc_curves_encode(uint8_t out[SBC_HID_CURVES_LEN], const SBC_CURVE c[SBC_AXIS_COUNT], uint8_t flags);
+int  sbc_curves_decode(const uint8_t *in, size_t len, SBC_CURVE c[SBC_AXIS_COUNT], uint8_t *flags);
+void sbc_show_encode(uint8_t out[SBC_HID_SHOW_LEN], const SBC_SHOW *s, uint8_t flags);
+int  sbc_show_decode(const uint8_t *in, size_t len, SBC_SHOW *s, uint8_t *flags);
 void sbc_cal_encode(uint8_t out[SBC_HID_CAL_LEN], const SBC_AXIS_CAL cal[SBC_AXIS_COUNT], uint8_t flags);
 int  sbc_cal_decode(const uint8_t *in, size_t len, SBC_AXIS_CAL cal[SBC_AXIS_COUNT], uint8_t *flags);
 

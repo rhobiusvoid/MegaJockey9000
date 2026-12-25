@@ -37,6 +37,7 @@ int sbc_parse(const uint8_t *raw, size_t len, SBC_STATE *s)
 
     s->tuner = raw[24] & 0x0F;
     s->gear  = (int8_t)raw[25];
+    s->modes = 0;
     return 1;
 }
 
@@ -91,6 +92,35 @@ uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c)
 
 static int is_aim(int axis)   { return axis == SBC_AXIS_AIM_X || axis == SBC_AXIS_AIM_Y; }
 static int is_pedal(int axis) { return axis >= SBC_AXIS_PEDAL_LEFT; }
+
+void sbc_curve_defaults(SBC_CURVE c[SBC_AXIS_COUNT])
+{
+    int i;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) { c[i].curve = 0; c[i].start = 0; c[i].end = 100; }
+}
+
+int sbc_curve_valid(const SBC_CURVE *c)
+{
+    return c->curve >= -100 && c->curve <= 100 && c->start <= 50 && c->end >= 50 && c->end <= 100 && c->start < c->end;
+}
+
+/* x from 0 to full, both out and back. */
+static uint32_t bend(uint32_t x, uint32_t full, const SBC_CURVE *c)
+{
+    uint64_t up = c->curve < 0 ? full - x : x, k = (uint64_t)(c->curve < 0 ? -c->curve : c->curve), y;
+    if (!x) return 0;
+    y = (up * (100 - k) + up * up / full * up / full * k) / 100;
+    if (c->curve < 0) y = full - y;
+    return (uint32_t)((full * (uint64_t)c->start + y * (c->end - c->start)) / 100);
+}
+
+uint16_t sbc_curve_apply(uint16_t v, int axis, const SBC_CURVE *c)
+{
+    if (!c->curve && !c->start && c->end == 100) return v;
+    if (axis >= SBC_AXIS_PEDAL_LEFT) return (uint16_t)bend(v, 0xFFFF, c);
+    if (v >= 0x8000) return (uint16_t)(0x8000 + bend(v - 0x8000u, 0x7FFF, c));
+    return (uint16_t)(0x8000 - bend(0x8000u - v, 0x8000, c));
+}
 
 void sbc_track_init(SBC_TRACK t[SBC_AXIS_COUNT])
 {
@@ -268,7 +298,7 @@ int sbc_profile_valid(const SBC_PROFILE *f)
     for (i = 0; i < SBC_LAMP_BUTTONS; i++) {
         const SBC_LIGHT *l = &f->light[i];
         if (l->does >= SBC_DO_COUNT || l->bright > SBC_LAMP_MAX || l->dim > SBC_DIM_SHARED ||
-            l->attack > SBC_FULL || l->release > SBC_FULL || l->pulse > SBC_FULL || l->follows > SBC_CTL_COUNT) return 0;
+            l->attack > SBC_FULL || l->release > SBC_FULL || l->pulse > SBC_FULL || l->follows > SBC_CTL_MOUSE + 1) return 0;
     }
     return 1;
 }
@@ -329,9 +359,51 @@ static uint8_t wave_level(uint32_t phase)
 
 /* Line of Contact moves both shows 0.2 radians a frame and sets each lamp 0.6
  * (title screen) or 3.7 radians further on than the last. */
-static uint8_t show_level(int wave, uint32_t frame, int i)
+static int show_level(int wave, uint32_t frame, int i, const SBC_SHOW *own)
 {
-    return wave_level(frame * 2086u + (uint32_t)i * (wave == SBC_WAVE_ROLL ? 6258u : 38593u));
+    /* How far to the right each lamp is, 0..255. The last seven are the gears. */
+    static const uint8_t across[SBC_PANEL_LAMPS] = {
+        240, 243, 243, 243, 184, 206, 184, 206, 184, 206, 160, 160, 160, 102, 128, 152, 147, 147, 147,
+        134, 134, 134, 102, 128, 152, 95, 101, 108, 115, 122, 0, 29, 29, 29, 29, 29, 29, 29
+    };
+    int n, d;
+    switch (wave) {
+    case SBC_WAVE_RADAR: /* a beam from left to right every 2.7 seconds, with an afterglow */
+        d = (int)(frame % 80 * 5) - across[i];
+        return d < 0 || d > 120 ? 0 : SBC_FULL * (120 - d) / 120;
+    case SBC_WAVE_ALARM: /* everything, twice a second */
+        n = (int)(frame % 16);
+        return n < 8 ? SBC_FULL : clamp(SBC_FULL - (n - 7) * 80);
+    case SBC_WAVE_AMMO: /* the three weapon buttons, three times and a break; the rest is not touched */
+        if (i < SBC_BTN_WEAPON_MAIN - SBC_BTN_EJECT || i > SBC_BTN_MAGAZINE - SBC_BTN_EJECT) return -1;
+        n = (int)(frame % 60);
+        return n < 30 && n % 10 < 5 ? SBC_FULL : 0;
+    case SBC_WAVE_OWN: {
+        uint32_t total = 0;
+        for (n = 0; n < own->count; n++) total += own->frame[n].time;
+        if (!total) return 0;
+        frame %= total;
+        for (n = 0; frame >= own->frame[n].time; n++) frame -= own->frame[n].time;
+        {
+            const SBC_FRAME *now = &own->frame[n], *before = &own->frame[n ? n - 1 : own->count - 1];
+            int to = now->lamps >> i & 1 ? now->level * 16 : 0, from = before->lamps >> i & 1 ? before->level * 16 : 0;
+            return now->fade ? from + (to - from) * (int)(frame + 1) / now->time : to;
+        }
+    }
+    default:
+        return wave_level(frame * 2086u + (uint32_t)i * (wave == SBC_WAVE_ROLL ? 6258u : 38593u));
+    }
+}
+
+int sbc_show_valid(const SBC_SHOW *s)
+{
+    int i;
+    if (s->count > SBC_SHOW_FRAMES) return 0;
+    for (i = 0; i < s->count; i++) {
+        const SBC_FRAME *f = &s->frame[i];
+        if (f->lamps >> SBC_PANEL_LAMPS || f->level > SBC_LAMP_MAX || f->fade > 1 || !f->time) return 0;
+    }
+    return 1;
 }
 
 /* The game's sweep: every few frames the next buttons light for a moment. */
@@ -424,6 +496,7 @@ static void step_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t hit, uint64_
         if (t >= s->time * 3 + 1) { lamp_set_all(p, LAMP_DOWN, 16); step_next(p, f); }
         break;
     case SBC_STEP_WAVE:
+        if (t == 0) p->show_from = p->ticks;
         p->show = s->arg + 1;
         if (s->time ? t + 1 >= s->time * 3 : (hit & ((1ULL << SBC_BTN_COUNT) - 1)) != 0) {
             lamp_set_all(p, LAMP_DOWN, 16);
@@ -484,7 +557,10 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
     }
 
     if (p->show)
-        for (i = 0; i < SBC_PANEL_LAMPS; i++) p->lamp[i].level = show_level(p->show - 1, p->ticks, i);
+        for (i = 0; i < SBC_PANEL_LAMPS; i++) {
+            int v = show_level(p->show - 1, p->show - 1 > SBC_WAVE_FLICKER ? p->ticks - p->show_from : p->ticks, i, &f->show);
+            p->lamp[i].level = clamp(v);
+        }
 
     if (p->jolt > 100) {
         for (i = 0; i < SBC_PANEL_LAMPS; i++) p->lamp[i].level = clamp(p->jolt * 20 * 16 / 1000);
@@ -556,8 +632,12 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
             }
             switch (idle) {
             case SBC_IDLE_DARK:    continue;
-            case SBC_IDLE_WAVE:    v = show_level(SBC_WAVE_ROLL, p->ticks, i); floor = 0; break;
-            case SBC_IDLE_FLICKER: v = show_level(SBC_WAVE_FLICKER, p->ticks, i); floor = 0; break;
+            case SBC_IDLE_WAVE:    v = show_level(SBC_WAVE_ROLL, p->ticks, i, NULL); floor = 0; break;
+            case SBC_IDLE_FLICKER: v = show_level(SBC_WAVE_FLICKER, p->ticks, i, NULL); floor = 0; break;
+            case SBC_IDLE_RADAR:   v = show_level(SBC_WAVE_RADAR, p->ticks, i, NULL); floor = 0; break;
+            case SBC_IDLE_ALARM:   v = show_level(SBC_WAVE_ALARM, p->ticks, i, NULL); floor = 0; break;
+            case SBC_IDLE_AMMO:    v = clamp(show_level(SBC_WAVE_AMMO, p->ticks, i, NULL)); floor = 0; break;
+            case SBC_IDLE_OWN:     v = show_level(SBC_WAVE_OWN, p->ticks, i, &f->show); floor = 0; break;
             case SBC_IDLE_BREATHE: v = wave_level(p->ticks * 340u); floor = 0; break;
             }
             v = floor + v * (top - floor) / SBC_FULL;
@@ -572,6 +652,60 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
     if (s->gear == SBC_GEAR_R)             sbc_out_set_lamp(out, SBC_LAMP_GEAR_R, cfg->gear);
     else if (s->gear == SBC_GEAR_N)        sbc_out_set_lamp(out, SBC_LAMP_GEAR_N, cfg->gear);
     else if (s->gear >= 1 && s->gear <= 5) sbc_out_set_lamp(out, SBC_LAMP_GEAR_1 + s->gear - 1, cfg->gear);
+}
+
+/* ---- Lights from games -------------------------------------------------- */
+
+static uint16_t hold_reports(uint8_t tenths) { return tenths == SBC_HOLD_FOREVER ? 0xFFFF : (uint16_t)(tenths * 25); }
+
+int sbc_guest_light(SBC_GUEST *g, const uint8_t *in, size_t len)
+{
+    int i;
+    if (len < SBC_HID_LIGHT_LEN || in[0] != SBC_HID_ID_LIGHT || in[2] >> 4 >= SBC_GUEST_COUNT) return 0;
+    for (i = 0; i < SBC_PANEL_LAMPS; i++) {
+        if (!(in[3 + i / 8] >> i % 8 & 1)) continue;
+        g->lamp[i].level = in[2] & 15;
+        g->lamp[i].effect = in[2] >> 4;
+        g->lamp[i].left = hold_reports(in[1]);
+    }
+    return 1;
+}
+
+int sbc_guest_play(SBC_GUEST *g, const uint8_t *in, size_t len)
+{
+    if (len < SBC_HID_PLAY_LEN || in[0] != SBC_HID_ID_PLAY || in[2] >= SBC_WAVE_COUNT) return 0;
+    if (!g->show || g->show != in[2] + 1) g->show_from = g->clock; /* asking again only makes it last longer */
+    g->show_left = hold_reports(in[1]);
+    g->show = g->show_left ? in[2] + 1 : 0;
+    return 1;
+}
+
+void sbc_guest_tick(SBC_GUEST *g)
+{
+    int i;
+    g->clock++;
+    for (i = 0; i < SBC_PANEL_LAMPS; i++)
+        if (g->lamp[i].left && g->lamp[i].left != 0xFFFF) g->lamp[i].left--;
+    if (g->show && g->show_left != 0xFFFF && !--g->show_left) g->show = 0;
+}
+
+void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_USB_OUT_LEN])
+{
+    uint32_t t = g->clock % 250, tri = t < 125 ? t : 249 - t; /* one second */
+    int i;
+    for (i = 0; i < SBC_PANEL_LAMPS; i++) {
+        if (i == SBC_LAMP_GEAR_R - 1 - SBC_LAMP_FIRST) continue; /* not wired */
+        if (g->show) {
+            int v = show_level(g->show - 1, (g->clock - g->show_from) * 3 / 25, i, &f->show);
+            if (v >= 0) sbc_out_set_lamp(out, i + SBC_LAMP_FIRST, (uint8_t)(v / 16));
+        }
+        if (g->lamp[i].left) {
+            uint8_t v = g->lamp[i].level;
+            if (g->lamp[i].effect == SBC_GUEST_BLINK) v = g->clock % 125 < 63 ? v : 0;
+            if (g->lamp[i].effect == SBC_GUEST_PULSE) v = (uint8_t)(v * tri / 124);
+            sbc_out_set_lamp(out, i + SBC_LAMP_FIRST, v);
+        }
+    }
 }
 
 /* ---- HID --------------------------------------------------------------- */
@@ -624,6 +758,12 @@ static const uint8_t descriptor_control[] = {
     0x85, SBC_HID_ID_STATUS,      0x95, SBC_HID_STATUS_LEN - 1,   0x09, 0x05, 0xB1, 0x02,
     0x85, SBC_HID_ID_PROFILE,     0x95, SBC_HID_PROFILE_LEN - 1,  0x09, 0x06, 0xB1, 0x02,
     0x85, SBC_HID_ID_MAP,         0x95, SBC_HID_MAP_LEN - 1,      0x09, 0x08, 0xB1, 0x02,
+    0x85, SBC_HID_ID_LAYER,       0x95, SBC_HID_LAYER_LEN - 1,    0x09, 0x0B, 0xB1, 0x02,
+    0x85, SBC_HID_ID_MACROS,      0x95, SBC_HID_MACROS_LEN - 1,   0x09, 0x0C, 0xB1, 0x02,
+    0x85, SBC_HID_ID_CURVES,      0x95, SBC_HID_CURVES_LEN - 1,   0x09, 0x0F, 0xB1, 0x02,
+    0x85, SBC_HID_ID_SHOW,        0x95, SBC_HID_SHOW_LEN - 1,     0x09, 0x10, 0xB1, 0x02,
+    0x85, SBC_HID_ID_LIGHT,       0x95, SBC_HID_LIGHT_LEN - 1,    0x09, 0x11, 0x91, 0x02,
+    0x85, SBC_HID_ID_PLAY,        0x95, SBC_HID_PLAY_LEN - 1,     0x09, 0x12, 0x91, 0x02,
     0xC0                          /* End Collection                           */
 };
 
@@ -695,6 +835,49 @@ static const uint8_t descriptor_keys[] = {
     0xC0                          /* End Collection                           */
 };
 
+static const uint8_t descriptor_mouse[] = {
+    0x05, 0x01,                   /* Usage Page (Generic Desktop)             */
+    0x09, 0x02,                   /* Usage (Mouse)                            */
+    0xA1, 0x01,                   /* Collection (Application)                 */
+    0x85, SBC_HID_ID_MOUSE,       /*   Report ID                              */
+    0x09, 0x01, 0xA1, 0x00,       /*   Pointer, Collection (Physical)         */
+    0x05, 0x09,                   /*     Usage Page (Button)                  */
+    0x19, 0x01, 0x29, 0x05,       /*     1..5                                 */
+    0x15, 0x00, 0x25, 0x01, 0x35, 0x00, 0x45, 0x01,
+    0x75, 0x01, 0x95, 0x05, 0x81, 0x02,
+    0x95, 0x03, 0x81, 0x03,       /*     padding                              */
+    0x05, 0x01,                   /*     Usage Page (Generic Desktop)         */
+    0x16, 0x01, 0x80, 0x26, 0xFF, 0x7F, /* -32767..32767                      */
+    0x36, 0x01, 0x80, 0x46, 0xFF, 0x7F,
+    0x09, 0x30, 0x09, 0x31,       /*     X, Y                                 */
+    0x75, 0x10, 0x95, 0x02, 0x81, 0x06, /* Input (Data,Var,Rel)               */
+    0x15, 0x81, 0x25, 0x7F, 0x35, 0x81, 0x45, 0x7F, /* -127..127              */
+    0x09, 0x38,                   /*     Wheel                                */
+    0x75, 0x08, 0x95, 0x01, 0x81, 0x06,
+    0x05, 0x0C, 0x0A, 0x38, 0x02, 0x81, 0x06, /* AC Pan                       */
+    0xC0,
+    0xC0                          /* End Collection                           */
+};
+
+/* Windows cannot take both ways of pointing in one device. */
+static const uint8_t descriptor_pointer[] = {
+    0x05, 0x01,                   /* Usage Page (Generic Desktop)             */
+    0x09, 0x02,                   /* Usage (Mouse)                            */
+    0xA1, 0x01,                   /* Collection (Application)                 */
+    0x85, SBC_HID_ID_POINTER,     /*   Report ID                              */
+    0x09, 0x01, 0xA1, 0x00,       /*   Pointer, Collection (Physical)         */
+    0x05, 0x09, 0x19, 0x01, 0x29, 0x03, /* buttons, never pressed             */
+    0x15, 0x00, 0x25, 0x01, 0x35, 0x00, 0x45, 0x01,
+    0x75, 0x01, 0x95, 0x03, 0x81, 0x02,
+    0x95, 0x05, 0x81, 0x03,       /*     padding                              */
+    0x05, 0x01,                   /*     Usage Page (Generic Desktop)         */
+    0x26, 0xFF, 0x7F, 0x46, 0xFF, 0x7F, /* 0..32767                           */
+    0x09, 0x30, 0x09, 0x31,       /*     X, Y                                 */
+    0x75, 0x10, 0x95, 0x02, 0x81, 0x02, /* Input (Data,Var,Abs)               */
+    0xC0,
+    0xC0                          /* End Collection                           */
+};
+
 size_t sbc_hid_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX], uint8_t devices)
 {
     size_t n = 0;
@@ -704,6 +887,8 @@ size_t sbc_hid_descriptor(uint8_t out[SBC_HID_DESCRIPTOR_MAX], uint8_t devices)
     ADD(descriptor_control);
     if (devices & SBC_HAS_PAD) ADD(descriptor_pad);
     if (devices & SBC_HAS_KEY) ADD(descriptor_keys);
+    if (devices & SBC_HAS_MOUSE) ADD(descriptor_mouse);
+    if (devices & SBC_HAS_POINTER) ADD(descriptor_pointer);
 #undef ADD
     return n;
 }
@@ -716,7 +901,7 @@ uint64_t sbc_controls(const SBC_STATE *s)
     if (s->gear == SBC_GEAR_R)             b |= 1ULL << SBC_CTL_GEAR_R;
     else if (s->gear == SBC_GEAR_N)        b |= 1ULL << (SBC_CTL_GEAR_R + 1);
     else if (s->gear >= 1 && s->gear <= 5) b |= 1ULL << (SBC_CTL_GEAR_R + 1 + s->gear);
-    return b | 1ULL << (SBC_CTL_TUNER_0 + (s->tuner & 15));
+    return b | 1ULL << (SBC_CTL_TUNER_0 + (s->tuner & 15)) | (uint64_t)(s->modes & 3) << SBC_CTL_SHIFTED;
 }
 
 void sbc_map_defaults(SBC_MAP *m)
@@ -728,34 +913,127 @@ void sbc_map_defaults(SBC_MAP *m)
 
 static int key_ok(uint8_t k) { return (k >= SBC_KEY_FIRST && k <= SBC_KEY_LAST) || (k >= 0xE0 && k <= 0xE7); }
 
+static int action_ok(const SBC_ACTION *a, int macros)
+{
+    if (a->when >= SBC_WHEN_COUNT) return 0;
+    switch (a->kind) {
+    case SBC_SEND_JOY:     return a->code >= 1 && a->code <= SBC_CTL_COUNT;
+    case SBC_SEND_NOTHING: return 1;
+    case SBC_SEND_KEY:     return key_ok(a->code);
+    case SBC_SEND_PAD:     return a->code < SBC_PAD_COUNT;
+    case SBC_SEND_MOUSE:   return a->code < SBC_MOUSE_COUNT;
+    case SBC_SEND_MACRO:   return macros && a->code < SBC_MACRO_COUNT;
+    }
+    return 0;
+}
+
+static int axis_ok(const SBC_AXIS_ACTION *a)
+{
+    switch (a->kind) {
+    case SBC_SEND_JOY: case SBC_SEND_NOTHING: return 1;
+    case SBC_SEND_KEY:   return (!a->a || key_ok(a->a)) && (!a->b || key_ok(a->b)) && a->level >= 5 && a->level <= 95;
+    case SBC_SEND_PAD:   return a->a < SBC_PAD_AXES && a->b <= 1;
+    case SBC_SEND_MOUSE: return a->a < SBC_MOUSE_AXES && a->b >> 1 < SBC_MOUSE_WAYS && a->level >= 1 && a->level <= 100 &&
+                                !(a->b >> 1 == SBC_MOUSE_PLACE && a->a > SBC_MOUSE_Y);
+    }
+    return 0;
+}
+
 int sbc_map_valid(const SBC_MAP *m)
 {
     int i;
     if (m->flags & ~SBC_MAP_NO_JOYSTICK) return 0;
-    for (i = 0; i < SBC_CTL_COUNT; i++) {
-        const SBC_ACTION *a = &m->control[i];
-        if (a->kind >= SBC_SEND_COUNT || a->when >= SBC_WHEN_COUNT) return 0;
-        if (a->kind == SBC_SEND_JOY && (a->code < 1 || a->code > SBC_CTL_COUNT)) return 0;
-        if (a->kind == SBC_SEND_KEY && !key_ok(a->code)) return 0;
-        if (a->kind == SBC_SEND_PAD && a->code >= SBC_PAD_COUNT) return 0;
+    for (i = 0; i < SBC_CTL_COUNT; i++) if (!action_ok(&m->control[i], 1)) return 0;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) if (!axis_ok(&m->axis[i])) return 0;
+    return 1;
+}
+
+void sbc_layer_defaults(SBC_LAYER *l)
+{
+    int i;
+    memset(l, 0, sizeof(*l));
+    for (i = 0; i < SBC_CTL_COUNT; i++) l->control[i].kind = SBC_SEND_SAME;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) l->axis[i].kind = SBC_SEND_SAME;
+    for (i = 0; i < 2 * SBC_DIALS; i++) {
+        SBC_DIAL *d = &l->dial[i / SBC_DIALS][i % SBC_DIALS];
+        d->way = i / SBC_DIALS ? SBC_DIAL_SAME : SBC_DIAL_PLACES;
+        d->up.kind = d->down.kind = SBC_SEND_NOTHING;
     }
-    for (i = 0; i < SBC_AXIS_COUNT; i++) {
-        const SBC_AXIS_ACTION *a = &m->axis[i];
-        if (a->kind >= SBC_SEND_COUNT) return 0;
-        if (a->kind == SBC_SEND_KEY && ((a->a && !key_ok(a->a)) || (a->b && !key_ok(a->b)) || a->level < 5 || a->level > 95)) return 0;
-        if (a->kind == SBC_SEND_PAD && (a->a >= SBC_PAD_AXES || a->b > 1)) return 0;
+}
+
+int sbc_layer_valid(const SBC_LAYER *l)
+{
+    int i;
+    if (l->shift > SBC_CTL_COUNT || l->mouse > SBC_CTL_COUNT || l->shift_way >= SBC_ON_COUNT || l->mouse_way >= SBC_ON_COUNT) return 0;
+    for (i = 0; i < 2 * SBC_DIALS; i++) {
+        const SBC_DIAL *d = &l->dial[i / SBC_DIALS][i % SBC_DIALS];
+        if (d->way > (i / SBC_DIALS ? SBC_DIAL_SAME : SBC_DIAL_MOVES) || !action_ok(&d->up, 1) || !action_ok(&d->down, 1)) return 0;
+    }
+    for (i = 0; i < SBC_CTL_COUNT; i++) if (l->control[i].kind != SBC_SEND_SAME && !action_ok(&l->control[i], 1)) return 0;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) if (l->axis[i].kind != SBC_SEND_SAME && !axis_ok(&l->axis[i])) return 0;
+    return 1;
+}
+
+int sbc_macros_valid(const SBC_MACROS *m)
+{
+    int i, total = 0;
+    for (i = 0; i < SBC_MACRO_COUNT; i++) {
+        if (m->macro[i].end >= SBC_MACRO_ENDS) return 0;
+        total += m->macro[i].steps;
+    }
+    if (total > SBC_MACRO_STEPS) return 0;
+    for (i = 0; i < total; i++) {
+        SBC_ACTION a = { m->step[i].kind, 0, m->step[i].code };
+        if (m->step[i].hold > 1 || !action_ok(&a, 0)) return 0;
     }
     return 1;
 }
 
-uint8_t sbc_map_devices(const SBC_MAP *m)
+void sbc_controls_defaults(SBC_CONTROLS *c)
 {
-    uint8_t has = m->flags & SBC_MAP_NO_JOYSTICK ? 0 : SBC_HAS_JOY;
-    int i;
-    for (i = 0; i < SBC_CTL_COUNT; i++)
-        has |= m->control[i].kind == SBC_SEND_KEY ? SBC_HAS_KEY : m->control[i].kind == SBC_SEND_PAD ? SBC_HAS_PAD : 0;
-    for (i = 0; i < SBC_AXIS_COUNT; i++)
-        has |= m->axis[i].kind == SBC_SEND_KEY ? SBC_HAS_KEY : m->axis[i].kind == SBC_SEND_PAD ? SBC_HAS_PAD : 0;
+    memset(c, 0, sizeof(*c));
+    sbc_map_defaults(&c->map);
+    sbc_layer_defaults(&c->layer);
+    sbc_curve_defaults(c->curve);
+}
+
+static uint8_t kind_device(uint8_t kind)
+{
+    return kind == SBC_SEND_KEY ? SBC_HAS_KEY : kind == SBC_SEND_PAD ? SBC_HAS_PAD : kind == SBC_SEND_MOUSE ? SBC_HAS_MOUSE : 0;
+}
+
+static uint8_t action_device(const SBC_ACTION *a, const SBC_MACROS *m)
+{
+    int i, first = 0;
+    uint8_t has = 0;
+    if (a->kind != SBC_SEND_MACRO) return kind_device(a->kind);
+    for (i = 0; i < a->code; i++) first += m->macro[i].steps;
+    for (i = 0; i < m->macro[a->code].steps; i++) has |= kind_device(m->step[first + i].kind);
+    return has;
+}
+
+static uint8_t axis_device(const SBC_AXIS_ACTION *a)
+{
+    return a->kind == SBC_SEND_MOUSE && a->b >> 1 == SBC_MOUSE_PLACE ? SBC_HAS_POINTER : kind_device(a->kind);
+}
+
+uint8_t sbc_map_devices(const SBC_CONTROLS *c)
+{
+    uint8_t has = c->map.flags & SBC_MAP_NO_JOYSTICK ? 0 : SBC_HAS_JOY;
+    int i, set;
+    for (i = 0; i < SBC_CTL_COUNT; i++) {
+        has |= action_device(&c->map.control[i], &c->macros);
+        if (c->layer.shift) has |= action_device(&c->layer.control[i], &c->macros);
+    }
+    for (i = 0; i < SBC_AXIS_COUNT; i++) {
+        has |= axis_device(&c->map.axis[i]);
+        if (c->layer.shift) has |= axis_device(&c->layer.axis[i]);
+    }
+    for (set = 0; set < (c->layer.shift ? 2 : 1); set++)
+        for (i = 0; i < SBC_DIALS; i++) {
+            const SBC_DIAL *d = &c->layer.dial[set][i];
+            if (d->way == SBC_DIAL_MOVES) has |= action_device(&d->up, &c->macros) | action_device(&d->down, &c->macros);
+        }
     return has;
 }
 
@@ -766,8 +1044,26 @@ void sbc_reports_neutral(SBC_REPORTS *r)
     r->joy[0] = SBC_HID_ID_INPUT;
     r->keys[0] = SBC_HID_ID_KEYS;
     r->pad[0] = SBC_HID_ID_PAD;
+    r->pointer[0] = SBC_HID_ID_POINTER;
     for (i = 0; i < 5; i++) wr16(r->joy + 1 + 2 * i, 0x8000); /* pedals rest at 0 */
     for (i = 0; i < 4; i++) wr16(r->pad + 1 + 2 * i, 0x8000);
+}
+
+static int32_t take(int32_t *from, int32_t max)
+{
+    int32_t v = *from > max ? max : *from < -max ? -max : *from;
+    *from -= v;
+    return v;
+}
+
+void sbc_mouse_take(SBC_MOUSE *m, uint8_t out[SBC_HID_MOUSE_LEN])
+{
+    out[0] = SBC_HID_ID_MOUSE;
+    out[1] = m->buttons;
+    wr16(out + 2, (uint16_t)take(&m->x, 32767));
+    wr16(out + 4, (uint16_t)take(&m->y, 32767));
+    out[6] = (uint8_t)take(&m->wheel, 127);
+    out[7] = (uint8_t)take(&m->pan, 127);
 }
 
 static void key_down(SBC_REPORTS *r, uint8_t k)
@@ -776,7 +1072,120 @@ static void key_down(SBC_REPORTS *r, uint8_t k)
     else if (k) r->keys[2 + (k - SBC_KEY_FIRST) / 8] |= (uint8_t)(1 << (k - SBC_KEY_FIRST) % 8);
 }
 
-void sbc_map_run(SBC_MAPPER *w, const SBC_MAP *m, const SBC_STATE *s,
+typedef struct { uint64_t joy; uint32_t pad; uint32_t macros; uint8_t mouse_on; SBC_REPORTS *r; } SENDING;
+
+/* begins: in this report for the first time, which is what turns the wheel. */
+static void send(SENDING *o, uint8_t kind, uint8_t code, int begins)
+{
+    switch (kind) {
+    case SBC_SEND_JOY:   o->joy |= 1ULL << (code - 1); break;
+    case SBC_SEND_KEY:   key_down(o->r, code); break;
+    case SBC_SEND_PAD:   o->pad |= 1u << code; break;
+    case SBC_SEND_MACRO: o->macros |= 1u << code; break;
+    case SBC_SEND_MOUSE:
+        if (!o->mouse_on) break;
+        if (code <= SBC_MOUSE_FORWARD) o->r->mouse.buttons |= (uint8_t)(1 << code);
+        else if (!begins) break;
+        else if (code == SBC_MOUSE_WHEEL_UP)   o->r->mouse.wheel++;
+        else if (code == SBC_MOUSE_WHEEL_DOWN) o->r->mouse.wheel--;
+        else if (code == SBC_MOUSE_WHEEL_LEFT) o->r->mouse.pan--;
+        else                                   o->r->mouse.pan++;
+        break;
+    }
+}
+
+/* Whether what a control puts on is on. */
+static int put_on(uint8_t control, uint8_t way, uint8_t mode, uint64_t now, uint64_t hit, uint8_t *pressed_on)
+{
+    if (!control) return 0;
+    if (way == SBC_ON_WHILE) { *pressed_on &= ~mode; return now >> (control - 1) & 1; }
+    if (hit >> (control - 1) & 1) *pressed_on ^= mode;
+    return (*pressed_on & mode) != 0;
+}
+
+#define DIAL_ON  10 /* reports each move is sent for, and the pause after it */
+#define MACRO_GAP 5 /* reports between steps, so that the same key twice is two presses */
+#define WHEEL_REPEAT 25
+
+static void run_dial(SBC_MAPPER *w, int i, const SBC_DIAL *d, int at, SENDING *o)
+{
+    int moved = at - w->dial[i].at;
+    if (at < 0) moved = 0; /* the gear lever is between two gears */
+    else w->dial[i].at = (int8_t)at;
+    if (i == SBC_DIAL_TUNER && moved) moved = moved > 8 ? moved - 16 : moved < -8 ? moved + 16 : moved; /* it goes round */
+    if (d->way != SBC_DIAL_MOVES) { w->dial[i].left = 0; return; }
+    if (moved) {
+        int left = w->dial[i].left;
+        if ((left > 0) != (moved > 0)) left = 0; /* turned back: forget what was still to come */
+        left += moved;
+        w->dial[i].left = (int8_t)(left > 15 ? 15 : left < -15 ? -15 : left);
+    }
+    if (!w->dial[i].clock) {
+        if (!w->dial[i].left) return;
+        w->dial[i].act = w->dial[i].left > 0 ? d->up : d->down;
+        w->dial[i].left += w->dial[i].left > 0 ? -1 : 1;
+        w->dial[i].clock = 2 * DIAL_ON;
+    }
+    if (w->dial[i].clock > DIAL_ON) send(o, w->dial[i].act.kind, w->dial[i].act.code, w->dial[i].clock == 2 * DIAL_ON);
+    w->dial[i].clock--;
+}
+
+static void run_macros(SBC_MAPPER *w, const SBC_MACROS *m, SENDING *o)
+{
+    int i, n, first = 0;
+    uint32_t held = o->macros;
+    for (i = 0; i < SBC_MACRO_COUNT; first += m->macro[i++].steps) {
+        int count = m->macro[i].steps, down = held >> i & 1;
+        const SBC_MACRO_STEP *s = &m->step[first];
+        /* on: 1 running, 2 done but its control is still held */
+        if (!w->macro[i].on && down && count) { w->macro[i].on = 1; w->macro[i].step = 0; w->macro[i].clock = 0; }
+        if (!w->macro[i].on) continue;
+        if (w->macro[i].step >= count) {
+            if (!down || !count) { w->macro[i].on = 0; continue; }
+            if (m->macro[i].end == SBC_MACRO_REPEAT) { w->macro[i].step = 0; w->macro[i].clock = 0; }
+            else if (m->macro[i].end == SBC_MACRO_ONCE) continue;
+        }
+        for (n = 0; n < w->macro[i].step && n < count; n++) if (s[n].hold) send(o, s[n].kind, s[n].code, 0);
+        if (w->macro[i].step < count) {
+            const SBC_MACRO_STEP *now = &s[w->macro[i].step];
+            int on = now->time * 5 / 2, gap = now->hold || now->kind == SBC_SEND_NOTHING ? 0 : MACRO_GAP;
+            if (on < 1) on = 1;
+            if (w->macro[i].clock < on) send(o, now->kind, now->code, w->macro[i].clock == 0);
+            if (++w->macro[i].clock >= on + gap) { w->macro[i].clock = 0; w->macro[i].step++; }
+        }
+    }
+}
+
+/* An axis as a mouse. v is the axis, from 0 to 65535. */
+static void run_mouse(SBC_MAPPER *w, int axis, const SBC_AXIS_ACTION *a, int v, SBC_REPORTS *r)
+{
+    int pedal = axis >= SBC_AXIS_PEDAL_LEFT, way = a->b >> 1, sign = a->b & 1 ? -1 : 1;
+    int scale = a->a < SBC_MOUSE_WHEEL ? 80 : 1; /* the wheel counts in notches */
+    int first = !(w->tracking >> axis & 1), was = w->held_at[axis];
+
+    if (way == SBC_MOUSE_SPEED) {
+        int d = pedal ? v >> 1 : v - 0x8000;
+        w->tracking &= ~(1 << axis);
+        w->rest[a->a] += sign * d * a->level * scale / 500; /* at 100: 4000 a second, or 50 notches */
+        return;
+    }
+    /* Its noise, a few units of a ten-bit converter, must not move anything. */
+    if (first) w->held_at[axis] = v;
+    else if (v > was + 160) w->held_at[axis] = v - 160;
+    else if (v < was - 160) w->held_at[axis] = v + 160;
+    w->tracking |= 1 << axis;
+    if (way == SBC_MOUSE_FOLLOW) {
+        if (!first) w->rest[a->a] += sign * (w->held_at[axis] - was) * a->level * scale / 4; /* end to end at 100: 4000 */
+    } else if (first || w->held_at[axis] != was) {
+        int at = w->held_at[axis];
+        if (at < 400) at = 0; else if (at > 65135) at = 65535; /* so that the noise margin does not keep it off the edges */
+        if (sign < 0) at = 65535 - at;
+        w->place[a->a] = (uint16_t)(16384 + (at - 32768) / 2 * a->level / 100);
+        r->pointed = 1;
+    }
+}
+
+void sbc_map_run(SBC_MAPPER *w, const SBC_CONTROLS *c, const SBC_STATE *s,
                  const SBC_AXIS_CAL cal[SBC_AXIS_COUNT], SBC_REPORTS *r)
 {
     /* HID slot -> axis. Same axis and button layout as the 2026 community
@@ -787,37 +1196,81 @@ void sbc_map_run(SBC_MAPPER *w, const SBC_MAP *m, const SBC_STATE *s,
     };
     /* up/down in bits 0-1, left/right in bits 2-3 -> hat, 1 = up, clockwise */
     static const uint8_t hat[16] = { 0, 1, 5, 0, 7, 8, 6, 7, 3, 2, 4, 3, 0, 1, 5, 0 };
-    uint64_t now = sbc_controls(s), joy = 0;
-    uint32_t pad = 0;
+    const SBC_LAYER *l = &c->layer;
+    uint64_t now = sbc_controls(s), hit, skip = 0;
     int stick[4] = {0}, trigger[2] = {0};
-    int i;
+    SENDING o = {0};
+    int i, second;
 
     sbc_reports_neutral(r);
-    if (!w->ready) { w->was = now; w->ready = 1; } /* what is on already is not news */
+    o.r = r;
+    if (!w->ready) { /* what is on already is not news */
+        w->was = now;
+        w->dial[SBC_DIAL_GEAR].at = 1;
+        w->dial[SBC_DIAL_TUNER].at = (int8_t)s->tuner;
+        w->place[0] = w->place[1] = 16384; /* where an axis nobody points with stays */
+        if (s->gear) w->dial[SBC_DIAL_GEAR].at = (int8_t)(s->gear < 0 ? s->gear + 2 : s->gear + 1);
+    }
+    hit = now & ~w->was;
+
+    /* The two that put something on do nothing else. */
+    if (l->shift) skip |= 1ULL << (l->shift - 1);
+    if (l->mouse) skip |= 1ULL << (l->mouse - 1);
+    w->modes = 0;
+    if (put_on(l->shift, l->shift_way, SBC_MODE_SHIFTED, now, hit, &w->pressed_on)) w->modes |= SBC_MODE_SHIFTED;
+    if (!l->mouse || put_on(l->mouse, l->mouse_way, SBC_MODE_MOUSE, now, hit, &w->pressed_on)) w->modes |= SBC_MODE_MOUSE;
+    second = w->modes & SBC_MODE_SHIFTED;
+    o.mouse_on = (w->modes & SBC_MODE_MOUSE) != 0;
+    if (!w->ready) { if (second) w->second = now; w->ready = 1; }
+    /* A control keeps the set it was pressed in, or letting go of shift first
+     * would leave something half done. */
+    w->second = (w->second & ~hit) | (second ? hit : 0);
 
     for (i = 0; i < SBC_CTL_COUNT; i++) {
-        const SBC_ACTION *a = &m->control[i];
-        int on = now >> i & 1, before = w->was >> i & 1;
+        const SBC_ACTION *a = &c->map.control[i];
+        int on = now >> i & 1, before = w->was >> i & 1, begins = on && !before, from = w->second >> i & 1;
+        int dial = i < SBC_CTL_GEAR_R ? -1 : i < SBC_CTL_TUNER_0 ? SBC_DIAL_GEAR : SBC_DIAL_TUNER;
+        if (from && l->control[i].kind != SBC_SEND_SAME) a = &l->control[i];
+        if (dial >= 0) { /* sent by its moves instead */
+            const SBC_DIAL *d = &l->dial[from][dial];
+            if (d->way == SBC_DIAL_SAME) d = &l->dial[0][dial];
+            if (d->way == SBC_DIAL_MOVES) { w->tap[i] = 0; continue; }
+        }
+        if (skip >> i & 1) { w->tap[i] = 0; continue; }
         if (a->when != SBC_WHILE_ON) {
-            if (on != before && (on || a->when == SBC_TAP_BOTH)) w->tap[i] = SBC_TAP_REPORTS;
+            begins = on != before && (on || a->when == SBC_TAP_BOTH);
+            if (begins) w->tap[i] = SBC_TAP_REPORTS;
             on = w->tap[i] != 0;
             if (w->tap[i]) w->tap[i]--;
-        } else w->tap[i] = 0;
-        if (!on) continue;
-        if (a->kind == SBC_SEND_JOY)      joy |= 1ULL << (a->code - 1);
-        else if (a->kind == SBC_SEND_KEY) key_down(r, a->code);
-        else if (a->kind == SBC_SEND_PAD) pad |= 1u << a->code;
+        } else if (!on || a->kind != SBC_SEND_MOUSE) w->tap[i] = 0;
+        else { /* the wheel goes on turning */
+            if (begins || w->tap[i] >= WHEEL_REPEAT) { w->tap[i] = 0; begins = 1; }
+            w->tap[i]++;
+        }
+        if (on) send(&o, a->kind, a->code, begins);
     }
     w->was = now;
 
+    for (i = 0; i < SBC_DIALS; i++) {
+        const SBC_DIAL *d = &l->dial[second][i];
+        int at = i == SBC_DIAL_TUNER ? s->tuner : !s->gear ? -1 : s->gear < 0 ? s->gear + 2 : s->gear + 1;
+        if (d->way == SBC_DIAL_SAME) d = &l->dial[0][i];
+        run_dial(w, i, d, at, &o);
+    }
+    run_macros(w, &c->macros, &o);
+
     for (i = 0; i < SBC_AXIS_COUNT; i++) {
-        int axis = slot[i], v = sbc_cal_apply(s->axis[axis], &cal[axis]);
+        int axis = slot[i], plain = sbc_cal_apply(s->axis[axis], &cal[axis]), v = sbc_curve_apply((uint16_t)plain, axis, &c->curve[axis]);
         int pedal = axis >= SBC_AXIS_PEDAL_LEFT;
-        const SBC_AXIS_ACTION *a = &m->axis[axis];
+        const SBC_AXIS_ACTION *a = &c->map.axis[axis];
+        if (second && l->axis[axis].kind != SBC_SEND_SAME) a = &l->axis[axis];
+        if (a->kind != SBC_SEND_KEY) w->axis_on[axis] = 0;
+        if (a->kind != SBC_SEND_MOUSE || !o.mouse_on) w->tracking &= ~(1 << axis);
         if (a->kind == SBC_SEND_JOY) wr16(r->joy + 1 + 2 * i, (uint16_t)v);
+        else if (a->kind == SBC_SEND_MOUSE) { if (o.mouse_on) run_mouse(w, axis, a, v, r); }
         else if (a->kind == SBC_SEND_KEY) {
             /* percent of the way out, with some slack so that a key does not chatter */
-            int out = pedal ? v * 100 / 65535 : (v - 0x8000) * 100 / 0x7FFF, k;
+            int out = pedal ? plain * 100 / 65535 : (plain - 0x8000) * 100 / 0x7FFF, k;
             for (k = 0; k < 2; k++) {
                 int far = k ? out : -out, need = a->level - (w->axis_on[axis] >> k & 1 ? 4 : 0);
                 if (far >= need) { w->axis_on[axis] |= 1 << k; key_down(r, k ? a->b : a->a); }
@@ -837,37 +1290,161 @@ void sbc_map_run(SBC_MAPPER *w, const SBC_MAP *m, const SBC_STATE *s,
             }
         }
     }
+    for (i = 0; i < SBC_MOUSE_AXES; i++) {
+        int32_t whole = w->rest[i] / 32768;
+        w->rest[i] = o.mouse_on ? w->rest[i] - whole * 32768 : 0;
+        *(i == SBC_MOUSE_X ? &r->mouse.x : i == SBC_MOUSE_Y ? &r->mouse.y : i == SBC_MOUSE_WHEEL ? &r->mouse.wheel : &r->mouse.pan) += whole;
+    }
+    for (i = 0; i < 2; i++) wr16(r->pointer + 2 + 2 * i, w->place[i]);
 
-    for (i = 0; i < 8; i++) r->joy[17 + i] = (uint8_t)(joy >> (8 * i));
-    if (pad >> SBC_PAD_LT & 1) trigger[0] = 1023;
-    if (pad >> SBC_PAD_RT & 1) trigger[1] = 1023;
+    for (i = 0; i < 8; i++) r->joy[17 + i] = (uint8_t)(o.joy >> (8 * i));
+    if (o.pad >> SBC_PAD_LT & 1) trigger[0] = 1023;
+    if (o.pad >> SBC_PAD_RT & 1) trigger[1] = 1023;
     for (i = 0; i < 4; i++) wr16(r->pad + 1 + 2 * i, (uint16_t)(stick[i] + 0x8000));
     for (i = 0; i < 2; i++) wr16(r->pad + 9 + 2 * i, (uint16_t)trigger[i]);
-    r->pad[13] = hat[pad >> SBC_PAD_UP & 15];
-    r->pad[14] = (uint8_t)pad;
-    r->pad[15] = (uint8_t)(pad >> 8 & 7);
+    r->pad[13] = hat[o.pad >> SBC_PAD_UP & 15];
+    r->pad[14] = (uint8_t)o.pad;
+    r->pad[15] = (uint8_t)(o.pad >> 8 & 7);
+}
+
+static uint8_t *put_controls(uint8_t *p, const SBC_ACTION *control, const SBC_AXIS_ACTION *axis)
+{
+    int i;
+    for (i = 0; i < SBC_CTL_COUNT; i++) { *p++ = (uint8_t)(control[i].kind | control[i].when << 4); *p++ = control[i].code; }
+    for (i = 0; i < SBC_AXIS_COUNT; i++) { *p++ = axis[i].kind; *p++ = axis[i].a; *p++ = axis[i].b; *p++ = axis[i].level; }
+    return p;
+}
+
+static void get_controls(const uint8_t *p, SBC_ACTION *control, SBC_AXIS_ACTION *axis)
+{
+    int i;
+    for (i = 0; i < SBC_CTL_COUNT; i++) { control[i].kind = *p & 15; control[i].when = *p++ >> 4; control[i].code = *p++; }
+    for (i = 0; i < SBC_AXIS_COUNT; i++) { axis[i].kind = *p++; axis[i].a = *p++; axis[i].b = *p++; axis[i].level = *p++; }
+}
+
+void sbc_layer_encode(uint8_t out[SBC_HID_LAYER_LEN], const SBC_LAYER *l, uint8_t flags)
+{
+    uint8_t *p = out + 6;
+    int i;
+    out[0] = SBC_HID_ID_LAYER; out[1] = flags;
+    out[2] = l->shift; out[3] = l->shift_way; out[4] = l->mouse; out[5] = l->mouse_way;
+    for (i = 0; i < 2 * SBC_DIALS; i++) {
+        const SBC_DIAL *d = &l->dial[i / SBC_DIALS][i % SBC_DIALS];
+        *p++ = d->way; *p++ = d->up.kind; *p++ = d->up.code; *p++ = d->down.kind; *p++ = d->down.code;
+    }
+    put_controls(p, l->control, l->axis);
+}
+
+int sbc_layer_decode(const uint8_t *in, size_t len, SBC_LAYER *l, uint8_t *flags)
+{
+    SBC_LAYER t;
+    const uint8_t *p = in + 6;
+    int i;
+    if (len < SBC_HID_LAYER_LEN || in[0] != SBC_HID_ID_LAYER) return 0;
+    memset(&t, 0, sizeof(t));
+    t.shift = in[2]; t.shift_way = in[3]; t.mouse = in[4]; t.mouse_way = in[5];
+    for (i = 0; i < 2 * SBC_DIALS; i++) {
+        SBC_DIAL *d = &t.dial[i / SBC_DIALS][i % SBC_DIALS];
+        d->way = *p++; d->up.kind = *p++; d->up.code = *p++; d->down.kind = *p++; d->down.code = *p++;
+    }
+    get_controls(p, t.control, t.axis);
+    if (!sbc_layer_valid(&t)) return 0;
+    *l = t;
+    *flags = in[1];
+    return 1;
+}
+
+void sbc_macros_encode(uint8_t out[SBC_HID_MACROS_LEN], const SBC_MACROS *m, uint8_t flags)
+{
+    uint8_t *p = out;
+    int i;
+    *p++ = SBC_HID_ID_MACROS; *p++ = flags;
+    for (i = 0; i < SBC_MACRO_COUNT; i++) { *p++ = m->macro[i].steps; *p++ = m->macro[i].end; }
+    for (i = 0; i < SBC_MACRO_STEPS; i++) { *p++ = (uint8_t)(m->step[i].kind | m->step[i].hold << 4); *p++ = m->step[i].code; *p++ = m->step[i].time; }
+}
+
+int sbc_macros_decode(const uint8_t *in, size_t len, SBC_MACROS *m, uint8_t *flags)
+{
+    SBC_MACROS t;
+    const uint8_t *p = in + 2;
+    int i;
+    if (len < SBC_HID_MACROS_LEN || in[0] != SBC_HID_ID_MACROS) return 0;
+    for (i = 0; i < SBC_MACRO_COUNT; i++) { t.macro[i].steps = *p++; t.macro[i].end = *p++; }
+    for (i = 0; i < SBC_MACRO_STEPS; i++) { t.step[i].kind = *p & 15; t.step[i].hold = *p++ >> 4; t.step[i].code = *p++; t.step[i].time = *p++; }
+    if (!sbc_macros_valid(&t)) return 0;
+    *m = t;
+    *flags = in[1];
+    return 1;
+}
+
+void sbc_curves_encode(uint8_t out[SBC_HID_CURVES_LEN], const SBC_CURVE c[SBC_AXIS_COUNT], uint8_t flags)
+{
+    int i;
+    out[0] = SBC_HID_ID_CURVES; out[1] = flags;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) { out[2 + 3 * i] = (uint8_t)c[i].curve; out[3 + 3 * i] = c[i].start; out[4 + 3 * i] = c[i].end; }
+}
+
+int sbc_curves_decode(const uint8_t *in, size_t len, SBC_CURVE c[SBC_AXIS_COUNT], uint8_t *flags)
+{
+    SBC_CURVE t[SBC_AXIS_COUNT];
+    int i;
+    if (len < SBC_HID_CURVES_LEN || in[0] != SBC_HID_ID_CURVES) return 0;
+    for (i = 0; i < SBC_AXIS_COUNT; i++) {
+        t[i].curve = (int8_t)in[2 + 3 * i]; t[i].start = in[3 + 3 * i]; t[i].end = in[4 + 3 * i];
+        if (!sbc_curve_valid(&t[i])) return 0;
+    }
+    memcpy(c, t, sizeof(t));
+    *flags = in[1];
+    return 1;
+}
+
+void sbc_show_encode(uint8_t out[SBC_HID_SHOW_LEN], const SBC_SHOW *s, uint8_t flags)
+{
+    int i, n;
+    memset(out, 0, SBC_HID_SHOW_LEN);
+    out[0] = SBC_HID_ID_SHOW; out[1] = flags; out[2] = s->count;
+    for (i = 0; i < s->count; i++) {
+        uint8_t *p = out + 3 + 7 * i;
+        for (n = 0; n < 5; n++) p[n] = (uint8_t)(s->frame[i].lamps >> 8 * n);
+        p[5] = (uint8_t)(s->frame[i].level | s->frame[i].fade << 4);
+        p[6] = s->frame[i].time;
+    }
+}
+
+int sbc_show_decode(const uint8_t *in, size_t len, SBC_SHOW *s, uint8_t *flags)
+{
+    SBC_SHOW t;
+    int i, n;
+    if (len < SBC_HID_SHOW_LEN || in[0] != SBC_HID_ID_SHOW || in[2] > SBC_SHOW_FRAMES) return 0;
+    memset(&t, 0, sizeof(t));
+    t.count = in[2];
+    for (i = 0; i < t.count; i++) {
+        const uint8_t *p = in + 3 + 7 * i;
+        for (n = 0; n < 5; n++) t.frame[i].lamps |= (uint64_t)p[n] << 8 * n;
+        t.frame[i].level = p[5] & 15; t.frame[i].fade = p[5] >> 4; t.frame[i].time = p[6];
+    }
+    if (!sbc_show_valid(&t)) return 0;
+    *s = t;
+    *flags = in[1];
+    return 1;
 }
 
 void sbc_map_encode(uint8_t out[SBC_HID_MAP_LEN], const SBC_MAP *m, uint8_t flags)
 {
     uint8_t *p = out;
-    int i;
     *p++ = SBC_HID_ID_MAP;
     *p++ = flags;
     *p++ = m->flags;
-    for (i = 0; i < SBC_CTL_COUNT; i++) { *p++ = (uint8_t)(m->control[i].kind | m->control[i].when << 4); *p++ = m->control[i].code; }
-    for (i = 0; i < SBC_AXIS_COUNT; i++) { *p++ = m->axis[i].kind; *p++ = m->axis[i].a; *p++ = m->axis[i].b; *p++ = m->axis[i].level; }
+    put_controls(p, m->control, m->axis);
 }
 
 int sbc_map_decode(const uint8_t *in, size_t len, SBC_MAP *m, uint8_t *flags)
 {
     SBC_MAP t;
     const uint8_t *p = in + 3;
-    int i;
     if (len < SBC_HID_MAP_LEN || in[0] != SBC_HID_ID_MAP) return 0;
     t.flags = in[2];
-    for (i = 0; i < SBC_CTL_COUNT; i++) { t.control[i].kind = *p & 15; t.control[i].when = *p++ >> 4; t.control[i].code = *p++; }
-    for (i = 0; i < SBC_AXIS_COUNT; i++) { t.axis[i].kind = *p++; t.axis[i].a = *p++; t.axis[i].b = *p++; t.axis[i].level = *p++; }
+    get_controls(p, t.control, t.axis);
     if (!sbc_map_valid(&t)) return 0;
     *m = t;
     *flags = in[1];
@@ -931,6 +1508,7 @@ int sbc_profile_decode(const uint8_t *in, size_t len, SBC_PROFILE *f, uint8_t *f
     const uint8_t *p = in + 2;
     int i;
     if (len < SBC_HID_PROFILE_LEN || in[0] != SBC_HID_ID_PROFILE) return 0;
+    t.show = f->show; /* comes in a report of its own */
     t.attack = *p++; t.release = *p++; t.pulse = *p++; t.restart = *p++;
     t.idle_minutes = *p++; t.idle_effect = *p++; t.step_count = *p++;
     for (i = 0; i < SBC_MAX_STEPS; i++) { t.step[i].type = *p++; t.step[i].arg = *p++; t.step[i].time = *p++; }
