@@ -115,7 +115,7 @@ frames a second.
 | 6-7 | Minutes until idle (0 = never); idle effect: 0 nothing, 1 dark, 2 title screen, 3 breathe, 4 flicker, 5 radar, 6 alarm, 7 low ammunition, 8 own show |
 | 8 | Number of start-up steps, 0-12 |
 | 9-44 | 12 steps of type, argument, time |
-| 45-254 | 7 bytes per button from Eject to Comm 5: behaviour; brightness lit (0-15); brightness unlit (0-15, 16 = as in report 3); own speeds to rise, fade and pulse (0 = bytes 2-4); another control that works it too (0 = none, 1-62, 63 = second set in use, 64 = mouse on) |
+| 45-254 | 7 bytes per button from Eject to Comm 5: behaviour; brightness lit (0-15); brightness unlit (0-15, 16 = as in report 3); own speeds to rise, fade and pulse (0 = bytes 2-4); another control that works it too (0 = none, 1-62, 63 = second set in use, 64 = mouse on, 65-73 = the aiming lever points up and left, up, up and right, left, nowhere, right, down and left, down, down and right). The last nine only light the lamp; they do not switch one that stays lit |
 
 | Step | Argument | Time |
 |---|---|---|

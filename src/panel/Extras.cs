@@ -150,6 +150,8 @@ namespace MegaJockey
                 Refresh();
             });
 
+            Edit<Slider>("AxisDead", v => v.ValueChanged += (o, e) => { if (!filling) { foreach (int i in PickedAxes()) cal.SetDeadPercent(i, (int)v.Value); CalibrationChanged(); } });
+
             // Response
             var g = Get<Canvas>("CurveGraph");
             for (int i = 1; i < 4; i++)
@@ -168,6 +170,7 @@ namespace MegaJockey
         /// <summary>Curves can be felt at once; everything else about controls waits for Save.</summary>
         void SendCurves()
         {
+            if (editing != null) return; // they are for a game that is not running
             var now = controls.EncodeCurves(0);
             if (now.SequenceEqual(sentCurves)) return;
             sentCurves = now;
@@ -225,6 +228,16 @@ namespace MegaJockey
                 Get<TextBlock>("DialUpLabel").Text = gears ? "One gear up" : "One click clockwise";
                 Get<TextBlock>("DialDownLabel").Text = gears ? "One gear down" : "One click back";
                 RefreshPicker(dialUp); RefreshPicker(dialDown);
+            }
+
+            bool dead = one && axes.Count > 0 && sends != Sends.Nothing && editing == null; // the same for every game, so not while changing one
+            Show(Get<StackPanel>("DeadBox"), dead);
+            if (dead)
+            {
+                int percent = Common(axes.Select(i => cal.DeadPercent(i)));
+                Get<Slider>("AxisDead").Value = axes.Max(i => cal.DeadPercent(i));
+                Get<TextBlock>("AxisDeadText").Text = percent < 0 ? "mixed" : percent + "%";
+                Get<Slider>("AxisDead").IsEnabled = state == LinkState.Ready && tracker == null;
             }
 
             bool curved = one && axes.Count > 0 && (sends == Sends.Joystick || sends == Sends.Gamepad || sends == Sends.Mouse || sends == Sends.Same);

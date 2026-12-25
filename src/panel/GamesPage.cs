@@ -17,7 +17,8 @@ namespace MegaJockey
     {
         public string Program = "";                       // without .exe
         public string Title = "";
-        public string Controls = "", Lights = "";         // as in their files; no lights = the usual ones
+        public string Controls = "", Lights = "";         // as in their files; empty = the usual ones
+        public string Own = "", OwnLights = "";           // made by hand for it, kept when a preset is chosen instead
     }
 
     /// <summary>What this program itself remembers, for this user.</summary>
@@ -79,20 +80,39 @@ namespace MegaJockey
             var list = Get<ListBox>("Games");
             list.SelectionChanged += (o, e) => { if (!filling) Refresh(); };
             var running = Get<ComboBox>("GameRunning");
-            running.DropDownOpened += (o, e) => ListPrograms();
-            running.SelectionChanged += (o, e) => { if (!filling) Refresh(); };
-            Get<Button>("GameAdd").Click += (o, e) => { var c = running.SelectedItem as ComboBoxItem; if (c != null) AddGame((string)c.Tag, (string)c.Content); };
+            running.DropDownOpened += (o, e) => { Show(Get<TextBlock>("GameHint"), false); ListPrograms(); };
+            running.DropDownClosed += (o, e) =>
+            {
+                var c = running.SelectedItem as ComboBoxItem;
+                running.Items.Clear(); // so that it never holds yesterday's list
+                Show(Get<TextBlock>("GameHint"), true);
+                if (c != null) AddGame((string)c.Tag, (string)c.Content);
+            };
             Get<Button>("GameBrowse").Click += (o, e) =>
             {
                 var d = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe" };
                 if (d.ShowDialog(Window) == true) AddGame(Path.GetFileNameWithoutExtension(d.FileName), Path.GetFileNameWithoutExtension(d.FileName));
             };
-            Get<Button>("GameTakeControls").Click += (o, e) => { PickedGame.Controls = controls.ToJson(); settings.Save(); Refresh(); };
-            Get<Button>("GameTakeLights").Click += (o, e) => { PickedGame.Lights = live.ToJson(); settings.Save(); Refresh(); };
-            Edit<CheckBox>("GameLights", c => c.Click += (o, e) => { PickedGame.Lights = c.IsChecked == true ? live.ToJson() : ""; settings.Save(); Refresh(); });
+            Edit<ComboBox>("GameControls", c => c.SelectionChanged += (o, e) =>
+            {
+                if (filling || c.SelectedIndex < 0) return;
+                var g = PickedGame; int i = c.SelectedIndex;
+                g.Controls = i == 0 ? "" : i <= Controls.PresetNames.Length ? Controls.Preset(Controls.PresetNames[i - 1]).ToJson() : g.Own;
+                GameChanged(g);
+            });
+            Edit<ComboBox>("GameLights", c => c.SelectionChanged += (o, e) =>
+            {
+                if (filling || c.SelectedIndex < 0) return;
+                var g = PickedGame; int i = c.SelectedIndex, presets = Lights.PresetNames.Length;
+                if (i == c.Items.Count - 1) g.Lights = g.OwnLights = live.ToJson();
+                else g.Lights = i == 0 ? "" : i <= presets ? Lights.Preset(Lights.PresetNames[i - 1]).WithOwnOf(live).ToJson() : g.OwnLights;
+                GameChanged(g);
+            });
+            Get<Button>("GameEdit").Click += (o, e) => EditGame(PickedGame);
             Get<Button>("GameRemove").Click += (o, e) =>
             {
                 var g = PickedGame;
+                if (g == editing) StopEditing(false);
                 if (g.Program == settings.Active) GoBack();
                 settings.Games.Remove(g);
                 settings.Save();
@@ -111,6 +131,65 @@ namespace MegaJockey
                 Refresh();
             });
         }
+
+        // ---- A game's own -------------------------------------------------
+
+        Game editing;                                     // the Controls page is changing this game's controls, not the usual ones
+
+        Controls ControlsOf(Game g) { try { return g.Controls == "" ? UsualControls() : Controls.FromJson(g.Controls); } catch (FormatException) { return UsualControls(); } }
+        Lights LightsOf(Game g) { try { return g.Lights == "" ? UsualLights() : Lights.FromJson(g.Lights); } catch (FormatException) { return UsualLights(); } }
+
+        /// <summary>Another choice for a game: kept at once, and used at once if it is running.</summary>
+        void GameChanged(Game g)
+        {
+            settings.Save();
+            if (g.Program == settings.Active && state == LinkState.Ready && !Unsaved) Use(ControlsOf(g), LightsOf(g));
+            Refresh();
+        }
+
+        /// <summary>Shows a game's controls on the Controls page, to be changed there.</summary>
+        internal void EditGame(Game g)
+        {
+            if (editing != null) StopEditing(true);
+            // While it runs, what is saved belongs to it anyway.
+            if (g.Program != settings.Active)
+            {
+                if (!controls.Same(savedControls))
+                {
+                    int answer = Ask("The changes to your usual controls are not in use yet. Use them first?", "Use them", "Undo them", "Cancel");
+                    if (answer == 2) return;
+                    if (answer == 0 && state == LinkState.Ready) Save(); else if (answer == 1) { controls = savedControls.Clone(); SendCurves(); } else return;
+                }
+                var c = ControlsOf(g);
+                editing = g;
+                controls = c;
+            }
+            second = false;
+            Get<RadioButton>("ControlsPage").IsChecked = true;
+            ShowFittingPicture();
+            Refresh();
+        }
+
+        void StopEditing(bool keep)
+        {
+            var g = editing;
+            if (g == null) return;
+            if (keep && !controls.Same(ControlsOf(g))) { g.Controls = controls.ToJson(); Remember(g); settings.Save(); }
+            editing = null;
+            controls = savedControls.Clone();
+            second = false;
+            ShowFittingPicture();
+            Refresh();
+        }
+
+        /// <summary>What is not a preset was made by hand, and stays on the list.</summary>
+        static void Remember(Game g)
+        {
+            if (g.Controls != "" && PresetOf(g.Controls) < 0) g.Own = g.Controls;
+            if (g.Lights != "" && LightsPresetOf(g.Lights) < 0) g.OwnLights = g.Lights;
+        }
+        static int PresetOf(string json) { try { var c = Controls.FromJson(json); return Array.FindIndex(Controls.PresetNames, n => Controls.Preset(n).Same(c)); } catch (FormatException) { return -1; } }
+        static int LightsPresetOf(string json) { try { var l = Lights.FromJson(json); return Array.FindIndex(Lights.PresetNames, n => SameLook(Lights.Preset(n), l)); } catch (FormatException) { return -1; } }
 
         void ListPrograms()
         {
@@ -131,7 +210,7 @@ namespace MegaJockey
             int at = settings.Games.FindIndex(g => g.Program.Equals(program, StringComparison.OrdinalIgnoreCase));
             if (at < 0)
             {
-                settings.Games.Add(new Game { Program = program, Title = title, Controls = controls.ToJson() });
+                settings.Games.Add(new Game { Program = program, Title = title, Controls = Controls.Preset("Xbox controller").ToJson() });
                 at = settings.Games.Count - 1;
                 if (at == 0) { settings.KeepRunning = true; ShowTray(); } // or nothing would ever change over
                 settings.Save();
@@ -158,20 +237,23 @@ namespace MegaJockey
             if (at < 0 && settings.Games.Count > 0) at = 0;
             list.SelectedIndex = Math.Min(at, settings.Games.Count - 1);
             Show(Get<TextBlock>("NoGames"), settings.Games.Count == 0);
-            Get<Button>("GameAdd").IsEnabled = Get<ComboBox>("GameRunning").SelectedIndex >= 0;
             var now = PickedGame;
             Get<TextBlock>("GameTitle").Text = now == null ? "No game selected" : now.Title;
-            Get<TextBlock>("GameNote").Text = now == null ? "" : now.Program == settings.Active ? "In use now. What you save on the other pages belongs to this game until it ends." : now.Program + ".exe";
+            Get<TextBlock>("GameNote").Text = now == null ? "" : now.Program == settings.Active ? "In use now. What you change on the other pages belongs to this game until you quit it. If the game does not notice the controller, start it again." : "Comes on by itself when " + now.Program + ".exe runs.";
             Show(Get<StackPanel>("GameBox"), now != null);
             Get<CheckBox>("KeepRunning").IsChecked = settings.KeepRunning;
             Get<CheckBox>("StartWithWindows").IsChecked = StartsWithWindows;
             if (now == null) return;
-            string is_ = "Its own";
-            try { var c = Controls.FromJson(now.Controls); is_ = Controls.PresetNames.FirstOrDefault(n => Controls.Preset(n).Same(c)) ?? (c.Same(controls) ? "The ones on the Controls page now" : "Its own"); }
-            catch (FormatException) { is_ = "Damaged. Set them again."; }
-            Get<TextBlock>("GameControls").Text = is_;
-            Get<CheckBox>("GameLights").IsChecked = now.Lights != "";
-            Show(Get<Button>("GameTakeLights"), now.Lights != "");
+            Remember(now);
+            bool free = !(now.Program == settings.Active && Unsaved); // or the choice would throw those changes away
+            var mine = Get<ComboBox>("GameControls");
+            Fill(mine, new[] { "My usual controls" }.Concat(Controls.PresetNames).Concat(now.Own != "" ? new[] { "Made for this game" } : new string[0]).ToList());
+            mine.SelectedIndex = now.Controls == "" ? 0 : PresetOf(now.Controls) >= 0 ? PresetOf(now.Controls) + 1 : mine.Items.Count - 1;
+            mine.IsEnabled = free;
+            var its = Get<ComboBox>("GameLights");
+            Fill(its, new[] { "My usual lights" }.Concat(Lights.PresetNames).Concat(now.OwnLights != "" ? new[] { "Made for this game" } : new string[0]).Concat(new[] { "Copy the Lights page as it is now" }).ToList());
+            its.SelectedIndex = now.Lights == "" ? 0 : LightsPresetOf(now.Lights) >= 0 ? LightsPresetOf(now.Lights) + 1 : its.Items.Count - 2;
+            its.IsEnabled = free;
         }
 
         // ---- Changing over ------------------------------------------------
@@ -210,23 +292,22 @@ namespace MegaJockey
                 return;
             }
             waitingFor = "";
+            StopEditing(false); // nothing was changed yet, or it would be unsaved
             if (want == null) { GoBack(); return; }
-            Controls c; Lights l;
-            try { c = Controls.FromJson(want.Controls); l = want.Lights == "" ? null : Lights.FromJson(want.Lights); }
-            catch (FormatException) { return; }
             if (settings.Active == "") { settings.UsualControls = savedControls.ToJson(); settings.UsualLights = saved.ToJson(); }
             settings.Active = name;
             settings.Save(); // before anything changes, so that the usual ones cannot get lost
-            Use(c, l ?? UsualLights());
+            Use(ControlsOf(want), LightsOf(want));
         }
 
-        Lights UsualLights() { try { return Lights.FromJson(settings.UsualLights); } catch (FormatException) { return saved.Clone(); } }
+        /// <summary>Those for when no game has its own in use.</summary>
+        Lights UsualLights() { try { return settings.Active == "" ? saved.Clone() : Lights.FromJson(settings.UsualLights); } catch (FormatException) { return saved.Clone(); } }
+        Controls UsualControls() { try { return settings.Active == "" ? savedControls.Clone() : Controls.FromJson(settings.UsualControls); } catch (FormatException) { return savedControls.Clone(); } }
 
         void GoBack()
         {
             var l = UsualLights();
-            Controls c;
-            try { c = Controls.FromJson(settings.UsualControls); } catch (FormatException) { c = savedControls.Clone(); }
+            var c = UsualControls();
             settings.Active = "";
             settings.Save();
             Use(c, l);
@@ -246,8 +327,9 @@ namespace MegaJockey
         {
             var g = ActiveGame;
             if (g == null) return;
-            g.Controls = controls.ToJson();
+            if (g.Controls != "") g.Controls = savedControls.ToJson(); else settings.UsualControls = savedControls.ToJson();
             if (g.Lights != "") g.Lights = live.ToJson(); else settings.UsualLights = live.ToJson();
+            Remember(g);
             settings.Save();
         }
 

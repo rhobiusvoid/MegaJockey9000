@@ -17,7 +17,7 @@ position, and panel lights that behave as they do in the game.
 - **Hold four buttons to switch to raw USB** for Steelbound, xemu passthrough and
   SBC v3.1, which need the controller to themselves, and again to switch back.
 
-Status: 0.5, early. See [What has been tested](#what-has-been-tested).
+Status: 0.6, early. See [What has been tested](#what-has-been-tested).
 
 ## Install
 
@@ -75,13 +75,15 @@ In the Start menu.
 **Lights** shows the panel live, and changes appear on the controller as you make them.
 
 - Choose what each button's light does, and how bright it is
-- Let another control work a light too, such as the toggle switches lighting Comm 1-5
+- One tick each: the toggle switches light Comm 1-5, and the nine buttons from F1 to Line
+  Color Change light up the way the aiming lever points. Any other control can work a light too
 - Build your own start-up: wait for a button, pause, sweep, everything on, flash, or the
   light show from Line of Contact's title screen, a radar sweep, an alarm or your own
 - Set how fast lights rise, fade and pulse, and what happens when nobody plays
 - Start from a preset, and share your lights as an `.mjlights` file
 
-**Controls** sets what each control sends: click it in the picture, then choose.
+**Controls** sets what each control sends: click it in the picture, then choose. Unlike
+lights, these wait: a bar at the top says so until you choose *Use them now*.
 
 - A lever or switch that stays in place can send a single tap instead of holding a key
 - Levers and pedals can press keys, or act as sticks and triggers
@@ -92,16 +94,19 @@ In the Start menu.
 - **Macros:** up to 16, of keys, buttons and pauses
 - **Gear lever and tuner** can send something for each place or for each move, such as
   Page Up for one gear up
-- **Response:** bend, start and end of each lever's and pedal's travel, felt as you change it
+- **Dead zone and response** of each lever and pedal, felt as you change them
 - The *Xbox controller* preset turns it into an Xbox controller
+- *Joystick with mouse* moves the pointer with the aiming lever while VT Location is on
 - *Joystick, gears and tuner off* stops those two from always holding a button
 - Print the controls on one page, or save them as a picture
 
 **Light show** is where you make your own, picture by picture, while the controller shows it.
 
-**Games** gives each game its own controls, and its own lights if you like. While the game
-runs they are in use; afterwards your usual ones come back. Mega Jockey Panel has to run for
-that, next to the clock if you close it. It never throws away changes you have not saved.
+**Games:** start your game and pick it from the list. That is all: whenever it runs, the
+controller is an Xbox controller, and afterwards your usual controls come back. Next to the
+list you can choose another preset for it, make controls of its own, or give it its own
+lights. Mega Jockey Panel has to run for this, next to the clock if you close it. It never
+throws away changes you have not saved.
 
 **Test** ticks off every button, switch, lever and pedal as it works. It also measures how
 far your levers and pedals really go, sets their dead zones, and copies a problem report
@@ -146,7 +151,8 @@ has the details, including the warning lights a game or mod could add.
 
 **The aiming lever stays where you leave it.** It has no spring, so a game that
 treats it as a self-centring stick keeps turning until you move it back by hand.
-In such games, look for an absolute or mouse-like aiming mode, or set a deadzone.
+In such games, look for an absolute or mouse-like aiming mode, or raise its dead zone on the
+Controls page. It starts out small, and what feels right differs from person to person.
 
 **The Xbox controller** is a device of its own, which the service creates while a control
 sends gamepad input. Games then see it once. If Windows ever goes down within 20 seconds of
@@ -169,15 +175,17 @@ On one controller, on Windows 10 22H2 with test signing off:
 - DirectInput sees 8 axes and 62 buttons
 - The Xbox controller through XInput and in a browser, seen once by both; through preset
   and mode changes, replugging, the service being stopped or killed, and a simulated crash
-- The keyboard with one key, macros, the second set, and the mouse in all three ways with
-  lever travel simulated through the calibration
+- By hand: the second set, the mouse, macros, gear moves, the light show editor, and a real
+  game that brings its own controls and gives the usual ones back
+- The third way to move the mouse, and the lights that show where the aiming lever points,
+  with lever travel simulated through the calibration
 - Lights from Python, C and the command line, and the Elite Dangerous example with a
   made-up game status
 - Saved settings, invalid reports, light timeouts, ten disable/enable cycles,
   switching to raw USB and back, reinstalling over an existing copy
 
 Not tested: Windows 11, Secure Boot turned on (the design should not depend on
-it), sleep and resume, the Xbox controller or the mouse inside a game, the Elite Dangerous
+it), sleep and resume, more than one game, the Elite Dangerous
 example with the game itself, and Steelbound or xemu themselves in raw mode.
 
 ## Building

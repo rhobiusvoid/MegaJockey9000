@@ -323,7 +323,7 @@
     <Border DockPanel.Dock="Top" Background="#111A23" BorderBrush="#243442" BorderThickness="0,0,0,1" Padding="16,10">
       <DockPanel LastChildFill="True">
         <StackPanel x:Name="FileBar" DockPanel.Dock="Right" Orientation="Horizontal">
-          <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock x:Name="PresetLabel" VerticalAlignment="Center" Margin="0,0,8,0"/>
           <ComboBox x:Name="Presets" Width="215" Margin="0,0,8,0" AutomationProperties.Name="Preset"/>
           <Button x:Name="OpenFile" Content="Open…" Margin="0,0,8,0"/>
           <Button x:Name="SaveFile" Content="Save as…"/>
@@ -414,6 +414,12 @@
               <TextBlock x:Name="DialDownLabel" Margin="0,12,0,4"/><StackPanel x:Name="DialDown"/>
             </StackPanel>
           </StackPanel>
+          <StackPanel x:Name="DeadBox">
+            <Separator Margin="0,18"/>
+            <DockPanel><TextBlock x:Name="AxisDeadText" DockPanel.Dock="Right" VerticalAlignment="Center"/><TextBlock Text="Dead zone" Style="{StaticResource Head}"/></DockPanel>
+            <Slider x:Name="AxisDead" Maximum="25" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,8,0,0" AutomationProperties.Name="Dead zone of this lever or pedal"/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Movement this close to rest is ignored. Raise it if a light touch already counts. Works at once."/>
+          </StackPanel>
           <StackPanel x:Name="CurveBox">
             <Separator Margin="0,18"/>
             <TextBlock Text="Response" Style="{StaticResource Head}"/>
@@ -494,10 +500,10 @@
           <TextBlock x:Name="GameNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
           <StackPanel x:Name="GameBox">
             <TextBlock Text="Its controls" Margin="0,14,0,4"/>
-            <TextBlock x:Name="GameControls" Style="{StaticResource Note}"/>
-            <Button x:Name="GameTakeControls" Content="Use the ones on the Controls page" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-            <CheckBox x:Name="GameLights" Content="Lights of its own as well" Margin="0,16,0,0"/>
-            <Button x:Name="GameTakeLights" Content="Use the ones on the Lights page" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            <ComboBox x:Name="GameControls" AutomationProperties.Name="Controls for this game"/>
+            <Button x:Name="GameEdit" Content="Change them…" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            <TextBlock Text="Its lights" Margin="0,16,0,4"/>
+            <ComboBox x:Name="GameLights" AutomationProperties.Name="Lights for this game"/>
             <Button x:Name="GameRemove" Content="Remove this game" HorizontalAlignment="Left" Margin="0,16,0,0"/>
           </StackPanel>
           <Separator Margin="0,18"/>
@@ -581,6 +587,12 @@
           </StackPanel>
 
           <Separator Margin="0,18"/>
+          <TextBlock Text="Show on the lights" Style="{StaticResource Head}"/>
+          <CheckBox x:Name="ShowSwitches" Content="Toggle switches, on Comm 1 to 5" Margin="0,10,0,0"/>
+          <CheckBox x:Name="ShowAim" Content="Aiming lever, on F1 to Line Color Change" Margin="0,8,0,0"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Those nine light up the way the lever points. Override, in the middle, means it is at rest."/>
+
+          <Separator Margin="0,18"/>
           <TextBlock Text="All lights" Style="{StaticResource Head}"/>
           <ComboBox x:Name="LightMode" Margin="0,10,0,0" AutomationProperties.Name="Light mode"/>
           <Grid x:Name="Sliders" Margin="0,10,0,0"/>
@@ -603,6 +615,13 @@
     <!-- Controls -->
     <Grid>
     <DockPanel x:Name="ControlsMain" Visibility="Collapsed" Margin="16,12,8,8">
+      <Border x:Name="ControlsBar" DockPanel.Dock="Top" CornerRadius="4" Padding="14,9" Margin="0,0,8,10" Visibility="Collapsed">
+        <DockPanel>
+          <Button x:Name="ControlsBarYes" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="8,0,0,0"/>
+          <Button x:Name="ControlsBarNo" DockPanel.Dock="Right"/>
+          <TextBlock x:Name="ControlsBarText" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </DockPanel>
+      </Border>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
         <CheckBox x:Name="SelectPressed" DockPanel.Dock="Right" Content="Select what I press" VerticalAlignment="Center"/>
         <StackPanel x:Name="SetBox" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0">
@@ -653,16 +672,18 @@
     <!-- Games -->
     <DockPanel x:Name="GamesMain" Visibility="Collapsed" Margin="24,20,24,16">
       <TextBlock DockPanel.Dock="Top" Text="Controls for each game" Style="{StaticResource Head}" FontSize="18"/>
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,6,0,16" Text="While one of these games runs, the controller uses the controls you gave it, and afterwards your usual ones again."/>
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-        <Button x:Name="GameBrowse" DockPanel.Dock="Right" Content="Choose a program…" Margin="8,0,0,0"/>
-        <Button x:Name="GameAdd" DockPanel.Dock="Right" Content="Add" Margin="8,0,0,0"/>
-        <TextBlock DockPanel.Dock="Left" Text="Running now" VerticalAlignment="Center" Margin="0,0,10,0"/>
-        <ComboBox x:Name="GameRunning" AutomationProperties.Name="Program running now"/>
+      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,6,0,16" Text="Start your game and pick it here. From then on its controls come on by themselves while it runs, and your usual ones come back when you quit it."/>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+        <Button x:Name="GameBrowse" DockPanel.Dock="Right" Content="Find its program file…" Margin="8,0,0,0"/>
+        <TextBlock DockPanel.Dock="Left" Text="Add a game" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <Grid>
+          <ComboBox x:Name="GameRunning" AutomationProperties.Name="Add a game that is running now"/>
+          <TextBlock x:Name="GameHint" Text="Pick one that is running now" Style="{StaticResource Note}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,30,0"/>
+        </Grid>
       </DockPanel>
       <Grid>
         <ListBox x:Name="Games" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Entry}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Games"/>
-        <TextBlock x:Name="NoGames" Style="{StaticResource Note}" Text="No games yet. Start one, pick it in the list below, and choose Add."/>
+        <TextBlock x:Name="NoGames" Style="{StaticResource Note}" Text="No games yet."/>
       </Grid>
     </DockPanel>
 

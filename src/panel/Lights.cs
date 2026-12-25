@@ -97,7 +97,7 @@ namespace MegaJockey
         }
 
         public static readonly string[] PresetNames = {
-            "As in the game", "With title screen", "Switches on Comm", "Quick start", "Lit cockpit", "Night", "Light show", "Plain buttons" };
+            "As in the game", "With title screen", "Switches on Comm", "Quick start", "Lit cockpit", "Night", "Flashy start", "Plain buttons" };
 
         public static Lights Preset(string name)
         {
@@ -109,7 +109,7 @@ namespace MegaJockey
                     l.IdleMinutes = 5; l.IdleEffect = Idle.Wave;
                     break;
                 case "Switches on Comm":  // the five toggle switches light Comm 1 to 5
-                    for (int i = 0; i < 5; i++) l.Buttons[Button("Comm 1") + i].Follows = Controls.FirstSwitch + i;
+                    l.ShowSwitches(true);
                     break;
                 case "Quick start":   // one press and you are in
                     l.Steps = new List<Step> { new Step(StepType.Sweep, (int)Sweep.Game, 1),
@@ -123,7 +123,7 @@ namespace MegaJockey
                     l.Pressed = 6; l.IdleLevel = 2; l.Gear = 4; l.Release = 6;
                     l.IdleMinutes = 5; l.IdleEffect = Idle.Dark;
                     break;
-                case "Light show":
+                case "Flashy start":
                     l.Release = 6;
                     l.Steps = new List<Step> { new Step(StepType.Wave, (int)Show.Flicker, 40), new Step(StepType.Sweep, (int)Sweep.Scatter, 2),
                         new Step(StepType.Sweep, (int)Sweep.Reverse, 2), new Step(StepType.Glow, 0, 5), new Step(StepType.Flash, 0, 12) };
@@ -136,6 +136,13 @@ namespace MegaJockey
             }
             return l;
         }
+
+        /// <summary>The nine buttons that stand like the nine ways the aiming lever can point.</summary>
+        public static readonly string[] AimButtons = { "F1", "Tank Detach", "Forecast Shooting System", "F2", "Override", "Manipulator", "F3", "Night Scope", "Line Color Change" };
+        public bool ShowsAim { get { return Enumerable.Range(0, 9).All(i => Buttons[Button(AimButtons[i])].Follows == Controls.FirstAim + i); } }
+        public bool ShowsSwitches { get { return Enumerable.Range(0, 5).All(i => Buttons[Button("Comm 1") + i].Follows == Controls.FirstSwitch + i); } }
+        public void ShowAim(bool on) { for (int i = 0; i < 9; i++) Buttons[Button(AimButtons[i])].Follows = on ? Controls.FirstAim + i : -1; }
+        public void ShowSwitches(bool on) { for (int i = 0; i < 5; i++) Buttons[Button("Comm 1") + i].Follows = on ? Controls.FirstSwitch + i : -1; }
 
         public Lights Clone()
         {

@@ -248,6 +248,7 @@ void EvtUsbRead(WDFUSBPIPE Pipe, WDFMEMORY Buffer, size_t Length, WDFCONTEXT Con
     if (c->LetGo) { c->LetGo--; sbc_reports_neutral(&r); }
     else          sbc_map_run(&c->Mapper, &c->Controls, &s, c->Cal, &r);
     s.modes = c->Mapper.modes;
+    s.aim = (UINT8)(sbc_aim(&s, c->Cal) + 1);
     c->State = s;
     /* Send changes at once, and repeat an unchanged state every 100 ms so that
      * a program which has only just started reading learns it too. */

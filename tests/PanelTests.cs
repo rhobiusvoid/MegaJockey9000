@@ -65,7 +65,7 @@ namespace MegaJockey
             }
             // Everything 0.5 added, through the reports and through a file; byte places as in sbc.h
             var full = Controls.Preset("Joystick with mouse");
-            full.Shift = Controls.Index("Comm 5"); full.ShiftWay = PutOn.EachPress;
+            full.Curves[3].Bend = 60; full.Shift = Controls.Index("Comm 5"); full.ShiftWay = PutOn.EachPress;
             full.Macros.Add(new Macro { End = MacroEnd.Hold, Steps = { new MacroStep(Sends.Key, 0xE0, 2, true), new MacroStep(Sends.Key, 0x06, 4) } }); full.Macros.Add(new Macro()); full.Macros.Add(new Macro { Steps = { new MacroStep(Sends.Nothing, 0, 255), new MacroStep(Sends.Gamepad, 3, 1) } });
             full.Shifted[1] = new ControlAction(Sends.Macro, 2, When.TapOn); full.ShiftedAxes[2] = new AxisAction(Sends.Mouse, 0, 5, 70); full.Curves[7] = new Curve { Bend = -40, Start = 10, End = 90 };
             Check(full.Clone().Same(full) && Controls.FromJson(full.ToJson()).Same(full), "all of 0.5 kept");
@@ -73,12 +73,14 @@ namespace MegaJockey
             Check(string.Join(" ", parts2.Select(b => b[0] + ":" + b.Length + ":" + b[1])) == "15:26:1 12:250:16 11:182:16 8:159:1", "reports in order");
             Check(layer[2] == 33 && layer[3] == 1 && layer[4] == 39 && layer[5] == 0 && layer[6] == 0 && layer[11] == 1 && layer[12] == 4 && layer[13] == 6 && layer[14] == 4 && layer[15] == 5 && layer[16] == 2 && layer[26] == 6 && layer[28] == 0x15 && layer[29] == 2 && layer[150 + 8] == 4 && layer[150 + 10] == 5 && layer[150 + 11] == 70, "second set");
             Check(mac[2] == 2 && mac[3] == 2 && mac[4] == 0 && mac[6] == 2 && mac.Skip(34).Take(12).SequenceEqual(new byte[] { 0x12, 0xE0, 2, 2, 6, 4, 1, 0, 255, 3, 3, 1 }), "macros");
+            var lever = Controls.Preset("Joystick with mouse"); Check(lever.MouseSwitch == Controls.Index("VT Location switch") && Enumerable.Range(0, 8).All(i => (lever.Axes[i].Sends == Sends.Mouse) == (i < 2)) && lever.Axes[0].Way == MouseWay.Follow && lever.Axes[1].A == 1, "the aiming lever moves the mouse");
             Check(cur[2 + 21] == 216 && cur[3 + 21] == 10 && cur[4 + 21] == 90 && cur[2 + 9] == 60, "curves");
             Check(full.Devices() == "a joystick, an Xbox controller, a keyboard and a mouse".Replace("a keyboard and ", "") || full.Devices() == "a joystick, an Xbox controller and a mouse", "only what is used: " + full.Devices());
             Check(full.MacroName(0) == "Left Ctrl + C" && full.MacroName(1) == "Macro 2 (empty)" && full.MacroName(2) == "Pad Y", "macros named by what they do");
             full.RemoveMacro(0); Check(full.Shifted[1].Code == 1 && full.Macros.Count == 2, "removing one moves the others up"); full.RemoveMacro(1); Check(full.Shifted[1].Sends == Sends.Nothing, "and lets go of what used it");
+            var odd = Controls.Preset("Joystick with mouse"); odd.Curves[3].Bend = 60; odd.Axes[3] = new AxisAction(Sends.Mouse, 0, 0, 35);
             foreach (var bad in new[] { "\"bend\":60|\"bend\":101", "\"way\":\"Moves\"|\"way\":\"Same\"", "\"mouse\":\"VT Location switch\"|\"mouse\":\"Horn\"", "\"version\":2|\"version\":3", "\"level\":35|\"level\":101", "\"code\":6|\"code\":9" })
-                try { string was = Controls.Preset("Joystick with mouse").ToJson(), now = was.Replace(bad.Split('|')[0], bad.Split('|')[1]); Check(was != now, "changes something: " + bad); Controls.FromJson(now); if (!bad.Contains("code\":6")) Check(false, "accepted " + bad); } catch (FormatException) { Check(true); }
+                try { string was = odd.ToJson(), now = was.Replace(bad.Split('|')[0], bad.Split('|')[1]); Check(was != now, "changes something: " + bad); Controls.FromJson(now); if (!bad.Contains("code\":6")) Check(false, "accepted " + bad); } catch (FormatException) { Check(true); }
             // Files from before there was a second set
             var v1 = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string, object>>(Controls.Preset("Xbox controller").ToJson());
             foreach (var n in new[] { "second", "shift", "shiftWay", "mouse", "mouseWay", "dials", "macros", "curves" }) v1.Remove(n); v1["version"] = 1;
@@ -137,11 +139,11 @@ namespace MegaJockey
             Check(!Get<Button>(w, "SaveController").IsEnabled && !Get<Button>(w, "Play").IsEnabled, "no saving without a controller");
 
             // Edits made without the controller survive plugging it in.
-            Get<ComboBox>(w, "Presets").SelectedItem = "Light show";
+            Get<ComboBox>(w, "Presets").SelectedItem = "Flashy start";
             sent.Clear();
             w.ShowStatus(new Status { State = LinkState.Ready });
             w.ShowLoaded(Lights.Game(), new Controls());
-            Check(sent.Count == 2 && sent[1].SequenceEqual(Lights.Preset("Light show").EncodeProfile(0)) && Get<Button>(w, "SaveController").IsEnabled, "offline edits are kept");
+            Check(sent.Count == 2 && sent[1].SequenceEqual(Lights.Preset("Flashy start").EncodeProfile(0)) && Get<Button>(w, "SaveController").IsEnabled, "offline edits are kept");
             Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check((string)Get<ComboBox>(w, "Presets").SelectedItem == "As in the game", "and can be undone");
             var steps = Get<ListBox>(w, "Steps");
@@ -158,6 +160,14 @@ namespace MegaJockey
             Get<Button>(w, "SkipStartup").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(sent.Last()[1] == Lights.Skip, "skip");
             w.ShowStatus(new Status { State = LinkState.Ready }); Check(Get<Border>(w, "Waiting").Visibility == Visibility.Collapsed, "and stops saying so");
             Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            // What the lights show, with one tick
+            sent.Clear(); Get<CheckBox>(w, "ShowAim").IsChecked = true; Get<CheckBox>(w, "ShowAim").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Func<string, int> followed = n => sent.Last()[45 + 7 * Array.IndexOf(Lights.ButtonNames, n) + 6];
+            Check(followed("F1") == 65 && followed("Tank Detach") == 66 && followed("Override") == 69 && followed("Manipulator") == 70 && followed("Line Color Change") == 73 && followed("Comm 1") == 0, "the aiming lever on nine buttons");
+            Get<CheckBox>(w, "ShowSwitches").IsChecked = true; Get<CheckBox>(w, "ShowSwitches").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Check(followed("Comm 5") == Controls.Index("VT Location switch") + 1 && followed("F1") == 65, "together with the switches");
+            { var both = Lights.Decode(sent.Last(m => m[0] == 3), sent.Last(m => m[0] == 6)); Check(both.ShowsAim && both.ShowsSwitches && Lights.FromJson(both.ToJson()).Same(both), "read back, also from a file"); both.ShowAim(false); Check(both.Same(Lights.Preset("Switches on Comm")), "and off again"); }
+            Check(Lights.AimButtons.Distinct().Count() == 9 && Controls.Linkable.Length == 73 && Controls.Linkable[Controls.FirstAim + 4] == "Aiming lever at rest", "nine ways"); Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(Get<CheckBox>(w, "ShowAim").IsChecked == false, "undone");
 
             // Controls page: edits wait for Save
             Get<RadioButton>(w, "ControlsPage").IsChecked = true;
@@ -250,6 +260,26 @@ namespace MegaJockey
             Get<RadioButton>(w, "ControlsPage").IsChecked = true; pick("Fire"); choose("Sends", "Nothing"); click("SaveController"); Check(Controls.FromJson(games.Games[1].Controls).Buttons[1].Sends == Sends.Nothing, "what is saved meanwhile belongs to the game");
             w.CheckGames(no); Check(games.Active == "" && sent.Last()[0] == 8 && sent.Last().SequenceEqual(new Controls().Encode()), "and the usual ones come back"); sent.Clear(); w.CheckGames(no); Check(sent.Count == 0, "once");
             w.ShowStatus(new Status { State = LinkState.Missing }); w.CheckGames(space); Check(games.Active == "", "not without the controller"); w.ShowStatus(new Status { State = LinkState.Ready });
+
+            // Adding a game is all there is to do: it has the Xbox controls, and comes on by itself
+            games.Games.Clear(); w.AddGame("Racer", "Racer 2"); games.KeepRunning = false; w.CloseTray(); Get<RadioButton>(w, "GamesPage").IsChecked = true;
+            Check((string)Get<ComboBox>(w, "GameControls").SelectedItem == "Xbox controller" && (string)Get<ComboBox>(w, "GameLights").SelectedItem == "My usual lights", "a new game gets the Xbox controls");
+            w.AddGame("racer", "again"); Check(games.Games.Count == 1, "not twice");
+            sent.Clear(); choose("GameControls", "Joystick with mouse"); choose("GameLights", "Night"); Check(sent.Count == 0 && Controls.FromJson(games.Games[0].Controls).Same(Controls.Preset("Joystick with mouse")), "chosen right there, without touching the controller");
+            // ... and changing them leaves the usual ones alone
+            click("GameEdit"); Check(Get<RadioButton>(w, "ControlsPage").IsChecked == true && Get<Border>(w, "ControlsBar").Visibility == Visibility.Visible && Get<TextBlock>(w, "ControlsBarText").Text.Contains("Racer 2") && (string)Get<ComboBox>(w, "Presets").SelectedItem == "Joystick with mouse", "a game's controls on the Controls page");
+            pick("Fire"); choose("Sends", "Nothing"); pick("Sight stick up/down"); Get<Slider>(w, "Bend").Value = 50; Check(sent.Count == 0 && Get<StackPanel>(w, "DeadBox").Visibility == Visibility.Collapsed, "nothing of it reaches the controller"); click("ControlsBarYes");
+            Check(sent.Count == 0 && Get<RadioButton>(w, "GamesPage").IsChecked == true && (string)Get<ComboBox>(w, "GameControls").SelectedItem == "Made for this game" && Controls.FromJson(games.Games[0].Controls).Curves[4].Bend == 50 && !Get<Button>(w, "SaveController").IsEnabled, "kept for the game");
+            choose("GameControls", "Xbox controller"); choose("GameControls", "Made for this game"); Check(Controls.FromJson(games.Games[0].Controls).Buttons[1].Sends == Sends.Nothing, "a preset does not lose what was made by hand");
+            click("GameEdit"); pick("Lock On"); choose("Sends", "Nothing"); click("ControlsBarNo"); Check(Controls.FromJson(games.Games[0].Controls).Buttons[2].Sends != Sends.Nothing && Get<RadioButton>(w, "GamesPage").IsChecked == true, "Cancel changes nothing");
+            click("GameEdit"); pick("Lock On"); choose("Sends", "Nothing"); w.CheckGames(new[] { "racer" }); Check(games.Active == "" && sent.Count == 0, "not in the middle of changes"); click("SaveController"); Check(Controls.FromJson(games.Games[0].Controls).Buttons[2].Sends == Sends.Nothing && sent.Count == 0, "Save means Done here");
+            click("GameEdit"); w.CheckGames(new[] { "racer" }); Check(games.Active == "Racer" && Get<Border>(w, "ControlsBar").Visibility == Visibility.Collapsed && sent.Any(m => m[0] == 15 && m[3 * 4 + 2] == 50), "looking at them does not hold it up");
+            Get<RadioButton>(w, "GamesPage").IsChecked = true; sent.Clear(); choose("GameControls", "Joystick"); Check(sent.Last()[0] == 8 && sent.Last().SequenceEqual(new Controls().Encode()), "used at once while it runs"); choose("GameControls", "My usual controls"); choose("GameLights", "My usual lights"); Check(games.Games[0].Controls == "", "the usual ones");
+            Get<RadioButton>(w, "ControlsPage").IsChecked = true; pick("F1"); choose("Sends", "Nothing"); click("SaveController"); w.CheckGames(no); Check(games.Active == "" && Get<ComboBox>(w, "Presets").SelectedIndex == -1 && games.Games[0].Controls == "", "then what is saved meanwhile is usual too");
+            choose("Presets", "Joystick"); click("ControlsBarYes"); Check(Get<Border>(w, "ControlsBar").Visibility == Visibility.Collapsed, "used from the bar");
+            var early = GameSettings.Load(null); w.UseSettings(early); early.Games.Add(new Game { Program = "x", Title = "x", Controls = kept05.ToJson() }); early.Games.Add(new Game { Program = "y", Title = "y", Controls = "{broken" }); Get<RadioButton>(w, "GamesPage").IsChecked = true; Check((string)Get<ComboBox>(w, "GameControls").SelectedItem == "Made for this game", "games added by 0.5");
+            Get<ListBox>(w, "Games").SelectedIndex = 1; Check(Get<ComboBox>(w, "GameControls").Items.Count > 1, "a damaged one can be set again"); w.UseSettings(games);
+
             string file2 = Path.Combine(Path.GetTempPath(), "mjpanel-test-" + Guid.NewGuid().ToString("N"), "settings.json"); var disk = GameSettings.Load(file2); disk.Games.Add(games.Games[0]); disk.Active = "SpaceGame"; disk.Save(); disk.Save();
             Check(GameSettings.Load(file2).Games[0].Controls == games.Games[0].Controls && GameSettings.Load(file2).Active == "SpaceGame", "remembered"); File.WriteAllText(file2, "{broken"); Check(GameSettings.Load(file2).Games.Count == 0, "a damaged file does no harm"); File.Delete(file2); Directory.Delete(Path.GetDirectoryName(file2));
             w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Game(), new Controls()); click("Revert"); Get<RadioButton>(w, "MegaView").IsChecked = true;
@@ -286,7 +316,7 @@ namespace MegaJockey
             Check((string)Get<Button>(w, "Calibrate").Content == "Finish (3 of 8)", "three measured: " + Get<Button>(w, "Calibrate").Content);
             click("Calibrate"); var worn = Calibration.Decode(sent.Last());
             Check(sent.Count == 1 && sent[0].Length == 66 && sent[0][0] == 4 && sent[0][1] == 0, "sent to try, not saved");
-            Check(worn.Axes[2].Min == 0x1000 + 0x380 && worn.Axes[2].Max == 0xF000 - 0x380 && worn.Axes[2].Center == 0x8300 && worn.Axes[2].Dead == 0xC00 && worn.Axes[7].Min == 0x300 && worn.Axes[7].Center == 0x300 && worn.Axes[0].Dead == 0, "measured travel: " + string.Join(" ", new[] { 2, 7, 0 }.Select(i => string.Format("{0:X}/{1:X}/{2:X}/{3:X}", worn.Axes[i].Min, worn.Axes[i].Center, worn.Axes[i].Max, worn.Axes[i].Dead))));
+            Check(worn.Axes[2].Min == 0x1000 + 0x380 && worn.Axes[2].Max == 0xF000 - 0x380 && worn.Axes[2].Center == 0x8300 && worn.Axes[2].Dead == 0xC00 && worn.Axes[7].Min == 0x300 && worn.Axes[7].Center == 0x300 && worn.Axes[0].Dead == 0x600, "measured travel: " + string.Join(" ", new[] { 2, 7, 0 }.Select(i => string.Format("{0:X}/{1:X}/{2:X}/{3:X}", worn.Axes[i].Min, worn.Axes[i].Center, worn.Axes[i].Max, worn.Axes[i].Dead))));
             Check(worn.Axes[3].Equals(Calibration.Default(3)) && worn.Apply(2, 0x8200) == 0x8000 && worn.Apply(2, 0xF000) == 0xFFFF && worn.Apply(7, 0x300) == 0, "what was not measured stays");
             Get<ComboBox>(w, "DeadAxis").SelectedIndex = 3; Get<Slider>(w, "DeadZone").Value = 20; Check(Calibration.Decode(sent.Last()).Axes[3].Dead == 6553 && Get<TextBlock>(w, "DeadText").Text == "20%", "dead zone");
             click("SaveController"); Check(sent.Any(m => m[0] == 4 && m[1] == Lights.Save) && !Get<Button>(w, "SaveController").IsEnabled, "calibration saved");
@@ -319,7 +349,7 @@ namespace MegaJockey
 
             // Closing with changes asks first
             Get<RadioButton>(w, "LightsPage").IsChecked = true;
-            Get<ComboBox>(w, "Presets").SelectedItem = "Night"; if (!Get<Button>(w, "SaveController").IsEnabled) Get<ComboBox>(w, "Presets").SelectedItem = "Light show";
+            Get<ComboBox>(w, "Presets").SelectedItem = "Night"; if (!Get<Button>(w, "SaveController").IsEnabled) Get<ComboBox>(w, "Presets").SelectedItem = "Flashy start";
             Action<string> closeAnd = label =>
             {
                 w.Window.Dispatcher.BeginInvoke(new Action(() =>
@@ -409,6 +439,9 @@ namespace MegaJockey
                 foreach (ListBoxItem i in Get<ListBox>(w, "ControlList").Items) i.IsSelected = which.Equals(i.ToolTip); s.Axes[3] = 0xD000; w.ShowStatus(s);
             }
             if (args2 == "show") { Get<RadioButton>(w, "ShowPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Scanner"; }
+            if (args2 == "bar") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Joystick with mouse"; Get<RadioButton>(w, "MegaView").IsChecked = true; foreach (ListBoxItem i in Get<ListBox>(w, "ControlList").Items) i.IsSelected = "Aiming lever left/right".Equals(i.ToolTip); w.ShowStatus(s); }
+            if (args2 == "aim") { var a = Lights.Preset("Switches on Comm"); a.ShowAim(true); w.ShowLoaded(a, new Controls()); w.ShowStatus(s); }
+            if (args2 == "edit") { var g = new GameSettings(); w.UseSettings(g); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson() }); w.EditGame(g.Games[0]); w.ShowStatus(s); }
             if (args2 == "games") { var g = new GameSettings { Active = "Mech", KeepRunning = true }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }
             var content = (FrameworkElement)w.Window.Content;

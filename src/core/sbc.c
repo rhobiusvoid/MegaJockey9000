@@ -38,6 +38,7 @@ int sbc_parse(const uint8_t *raw, size_t len, SBC_STATE *s)
     s->tuner = raw[24] & 0x0F;
     s->gear  = (int8_t)raw[25];
     s->modes = 0;
+    s->aim = 0;
     return 1;
 }
 
@@ -51,8 +52,10 @@ void sbc_cal_defaults(SBC_AXIS_CAL cal[SBC_AXIS_COUNT])
         cal[i].min      = 0;
         cal[i].center   = pedal ? 0 : 0x8000;
         cal[i].max      = 0xFFC0; /* 10-bit ADC in the top bits */
-        cal[i].deadzone = pedal ? 0x0200 : 0;
+        cal[i].deadzone = pedal ? 0x0200 : 0x0600;
     }
+    /* The aiming lever has no spring and rests wherever it is let go, so all it
+     * gets above is enough to be put back in the middle by hand. */
     /* Spring-centred controls. A real rotation lever was seen to settle up to
      * 0A40h away from the middle, and that must not read as a turn. */
     cal[SBC_AXIS_ROTATION].deadzone = 0x0C00;
@@ -83,6 +86,19 @@ uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c)
     if (v < lo) return (uint16_t)((uint32_t)(v - c->min) * 0x8000u / (lo - c->min));
     if (v <= hi) return 0x8000;
     return (uint16_t)(0x8000u + (v - hi) * 0x7FFFu / (c->max - hi));
+}
+
+int sbc_aim(const SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT])
+{
+    int x = sbc_cal_apply(s->axis[SBC_AXIS_AIM_X], &cal[SBC_AXIS_AIM_X]) - 0x8000;
+    int y = sbc_cal_apply(s->axis[SBC_AXIS_AIM_Y], &cal[SBC_AXIS_AIM_Y]) - 0x8000;
+    int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, col = 1, row = 1;
+    /* A little past the dead zone, or noise at its edge would flicker. */
+    if (ax < 0x0400 && ay < 0x0400) return SBC_AIM_REST;
+    /* Eight equal slices; 2/5 is close to the tangent of 22.5 degrees. */
+    if (ax * 5 > ay * 2) col = x < 0 ? 0 : 2;
+    if (ay * 5 > ax * 2) row = y < 0 ? 0 : 2;
+    return row * 3 + col;
 }
 
 #define TRACK_EDGE  0x6000 /* this far from the middle counts as an edge       */
@@ -173,7 +189,7 @@ int sbc_track_result(const SBC_TRACK *t, int axis, SBC_AXIS_CAL *c)
 
     if (is_aim(axis)) {
         r.center = (uint16_t)(((uint32_t)r.min + r.max) / 2);
-        r.deadzone = 0;
+        r.deadzone = c->deadzone;
     } else {
         if (!t->settled) return 0;
         sbc_cal_defaults(def);
@@ -298,7 +314,7 @@ int sbc_profile_valid(const SBC_PROFILE *f)
     for (i = 0; i < SBC_LAMP_BUTTONS; i++) {
         const SBC_LIGHT *l = &f->light[i];
         if (l->does >= SBC_DO_COUNT || l->bright > SBC_LAMP_MAX || l->dim > SBC_DIM_SHARED ||
-            l->attack > SBC_FULL || l->release > SBC_FULL || l->pulse > SBC_FULL || l->follows > SBC_CTL_MOUSE + 1) return 0;
+            l->attack > SBC_FULL || l->release > SBC_FULL || l->pulse > SBC_FULL || l->follows > SBC_CTL_AIM + SBC_AIM_COUNT) return 0;
     }
     return 1;
 }
@@ -514,11 +530,13 @@ static void step_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t hit, uint64_
 
 void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
 {
-    uint64_t hit = controls & ~p->held, lit_by = 0, lit_hit;
+    uint64_t hit = controls & ~p->held, lit_by = 0, lit_hit, pointed = 0;
     int i, press;
 
     for (i = 0; i < SBC_LAMP_BUTTONS; i++) {
         int from = f->light[i].follows;
+        /* A direction only shows; it must not switch a lamp that toggles. */
+        if (from > SBC_CTL_AIM) { if (p->aim && from == SBC_CTL_AIM + p->aim) pointed |= 1ULL << (i + SBC_BTN_EJECT); from = 0; }
         if (controls >> (i + SBC_BTN_EJECT) & 1 || (from && controls >> (from - 1) & 1))
             lit_by |= 1ULL << (i + SBC_BTN_EJECT);
     }
@@ -545,6 +563,7 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
         const SBC_LIGHT *l = &f->light[i - SBC_BTN_EJECT];
         int held = (press ? lit_by : controls) >> i & 1;
         if (press && (l->does == SBC_DO_PULSE_HELD || l->does == SBC_DO_BLINK)) held = 0; /* moves by itself */
+        if (press && pointed >> i & 1) held = 1;
         lamp_step(&p->lamp[i + 1 - SBC_LAMP_FIRST], held,
                   l->attack ? l->attack : f->attack, l->release ? l->release : f->release);
     }
@@ -591,6 +610,7 @@ void sbc_panel_feed(SBC_PANEL *p, const SBC_PROFILE *f, const SBC_STATE *s)
 {
     int i, touched;
     p->seen |= sbc_controls(s); /* a tap shorter than a frame still counts */
+    p->aim = s->aim;
     p->divider += 30;
     if (p->divider < 250) return;
     p->divider -= 250;

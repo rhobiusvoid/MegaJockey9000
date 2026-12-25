@@ -85,8 +85,11 @@ namespace MegaJockey
                 "Gear R", "Gear N", "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5" })
             .Concat(Enumerable.Range(0, 16).Select(i => "Tuner " + i)).ToArray();
         public const int FirstSwitch = 34, FirstGear = 39, FirstTuner = 46;
-        /// <summary>What a light can follow: all of them, and two states.</summary>
-        public static readonly string[] Linkable = Names.Concat(new[] { "Second set in use", "Mouse switched on" }).ToArray();
+        /// <summary>What a light can follow: all of them, two states, and the nine ways the aiming lever can point.</summary>
+        public static readonly string[] Linkable = Names.Concat(new[] { "Second set in use", "Mouse switched on",
+            "Aiming lever up and left", "Aiming lever up", "Aiming lever up and right", "Aiming lever left", "Aiming lever at rest", "Aiming lever right",
+            "Aiming lever down and left", "Aiming lever down", "Aiming lever down and right" }).ToArray();
+        public const int FirstAim = 64;
 
         public static readonly string[] AxisNames = {
             "Aiming lever left/right", "Aiming lever up/down", "Rotation lever", "Sight stick left/right", "Sight stick up/down", "Left pedal", "Middle pedal", "Right pedal" };
@@ -145,13 +148,13 @@ namespace MegaJockey
             if (name == "Joystick") return c;
             if (name == "Joystick with mouse")
             {
-                // The sight stick is the pointer while the VT Location switch is on.
+                // The aiming lever is the pointer while the VT Location switch is on. It has no
+                // spring, so the pointer moves as it does; or it would run off as soon as that is on.
                 c.MouseSwitch = Index("VT Location switch");
-                c.Axes[3] = new AxisAction(Sends.Mouse, 0, 0, 35); c.Axes[4] = new AxisAction(Sends.Mouse, 1, 0, 35);
-                c.Buttons[Index("Sight Change")] = new ControlAction(Sends.Mouse, 0);
+                c.Axes[0] = new AxisAction(Sends.Mouse, 0, 0, 50) { Way = MouseWay.Follow }; c.Axes[1] = new AxisAction(Sends.Mouse, 1, 0, 50) { Way = MouseWay.Follow };
+                c.Buttons[Index("Main Weapon")] = new ControlAction(Sends.Mouse, 0);
                 c.Buttons[Index("Lock On")] = new ControlAction(Sends.Mouse, 1);
                 c.Dials[0, 1] = new Dial { Way = DialWay.Moves, Up = new ControlAction(Sends.Mouse, 6), Down = new ControlAction(Sends.Mouse, 5) };
-                c.Curves[3].Bend = c.Curves[4].Bend = 60;
                 return c;
             }
             for (int i = FirstGear; i < Count; i++) c.Buttons[i] = new ControlAction(Sends.Nothing, 0);

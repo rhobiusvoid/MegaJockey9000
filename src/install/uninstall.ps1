@@ -11,7 +11,7 @@ $subject = 'CN=Mega Jockey 9000 local driver signing'
 # Checked first: a program in use cannot be removed, and would leave this half done.
 $own = (Get-CimInstance Win32_Service -Filter "Name='MegaJockeySwitch'").ProcessId
 if (Get-Process MegaJockeyPanel, mjctl -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dest\*" -and $_.Id -ne $own }) {
-    throw 'Close Mega Jockey Panel and mjctl first, then try again.'
+    throw 'Quit Mega Jockey Panel first (right-click its icon next to the clock and choose Quit), and any mjctl window. Then try again.'
 }
 if (Get-Service MegaJockeySwitch -ErrorAction SilentlyContinue) {
     Stop-Service MegaJockeySwitch

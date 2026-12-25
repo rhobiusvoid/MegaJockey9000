@@ -17,7 +17,7 @@ namespace MegaJockey
 
         public static AxisCal Default(int axis)
         {
-            return new AxisCal { Min = 0, Center = Pedal(axis) ? 0 : 0x8000, Max = 0xFFC0, Dead = Pedal(axis) ? 0x200 : Aim(axis) ? 0 : 0xC00 };
+            return new AxisCal { Min = 0, Center = Pedal(axis) ? 0 : 0x8000, Max = 0xFFC0, Dead = Pedal(axis) ? 0x200 : Aim(axis) ? 0x600 : 0xC00 };
         }
 
         public static bool Valid(AxisCal c)
@@ -115,7 +115,7 @@ namespace MegaJockey
                 if (t.Hi - t.Lo < 0x4000) return false;
                 int margin = (t.Hi - t.Lo) / 64; // so that full travel is reachable
                 var r = new AxisCal { Min = t.Lo + margin, Max = t.Hi - margin };
-                if (Aim(axis)) r.Center = (r.Min + r.Max) / 2;
+                if (Aim(axis)) { r.Center = (r.Min + r.Max) / 2; r.Dead = c.Dead; } // nothing to measure one from, so it keeps what it has
                 else
                 {
                     if (t.Settled == 0) return false;

@@ -48,6 +48,22 @@ namespace MegaJockey
         bool OnControls { get { return Get<RadioButton>("ControlsPage").IsChecked == true; } }
         bool OnLights { get { return Get<RadioButton>("LightsPage").IsChecked == true; } }
 
+        /// <summary>What the controls being edited are measured against.</summary>
+        Controls Kept { get { return editing != null ? ControlsOf(editing) : savedControls; } }
+
+        static readonly Brush NotUsedYet = Paint(0x5A3D0C), ForGame = Paint(0x14405C);
+        /// <summary>Lights show at once but controls do not, so that has to be impossible to miss.</summary>
+        void RefreshControlsBar(bool ready, bool remap)
+        {
+            Show(Get<Border>("ControlsBar"), editing != null || remap);
+            Get<Border>("ControlsBar").Background = editing != null ? ForGame : NotUsedYet;
+            Get<TextBlock>("ControlsBarText").Text = editing != null ? "These are the controls for " + editing.Title + ". Your usual ones stay as they are."
+                : ready ? "The controller is not using these yet." : "Connect the controller to use these.";
+            Get<Button>("ControlsBarYes").Content = editing != null ? "Done" : "Use them now";
+            Get<Button>("ControlsBarNo").Content = editing != null ? "Cancel" : "Undo";
+            Get<Button>("ControlsBarYes").IsEnabled = editing != null || ready;
+        }
+
         static bool SameLook(Lights a, Lights b) { return a.WithOwnOf(b).Same(b); }
 
         void BuildControls()
@@ -90,6 +106,9 @@ namespace MegaJockey
             BuildTest();
             list.SelectionChanged += (o, e) => { if (!filling) { slot = -1; Refresh(); } };
             SelectRows(new[] { AxisRow });
+
+            Get<Button>("ControlsBarYes").Click += (o, e) => { if (editing != null) { StopEditing(true); Get<RadioButton>("GamesPage").IsChecked = true; } else Save(); };
+            Get<Button>("ControlsBarNo").Click += (o, e) => { if (editing != null) { StopEditing(false); Get<RadioButton>("GamesPage").IsChecked = true; } else Undo(); };
 
             foreach (var page in new[] { "LightsPage", "ControlsPage", "ShowPage", "GamesPage", "TestPage" }) Get<RadioButton>(page).Checked += (o, e) =>
             {

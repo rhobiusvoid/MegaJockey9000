@@ -93,7 +93,10 @@ static void test_track(void)
     sbc_track_init(t); a = SBC_AXIS_AIM_Y;
     hold(t, &s, a, 0, 5); CHECK(!sbc_track_done(&t[a], a));
     hold(t, &s, a, 65472, 5); hold(t, &s, a, 0x9000, 500);
-    CHECK(sbc_track_done(&t[a], a) && sbc_track_result(&t[a], a, &c) && c.deadzone == 0 && c.center == 32736);
+    c.deadzone = 0x0600;
+    CHECK(sbc_track_done(&t[a], a) && sbc_track_result(&t[a], a, &c) && c.deadzone == 0x0600 && c.center == 32736);
+    /* Measuring again leaves alone what somebody chose. */
+    c.deadzone = 0x1333; CHECK(sbc_track_result(&t[a], a, &c) && c.deadzone == 0x1333);
 
     /* Passing through the middle, or being held off centre, is not rest. */
     a = SBC_AXIS_ROTATION;
@@ -321,7 +324,7 @@ static void test_profile(void)
     CHECK(sbc_profile_decode(b, sizeof b, &g, &fl) && fl == 3);
     { uint8_t again[SBC_HID_PROFILE_LEN]; sbc_profile_encode(again, &g, 3); CHECK(!memcmp(b, again, sizeof b) && g.idle_minutes == 9 && g.light[29].does == SBC_DO_DARK && g.light[0].bright == 3); }
     CHECK(!sbc_profile_decode(b, sizeof b - 1, &g, &fl));
-    { static const struct { int at; uint8_t v; } bad[] = { {2,0},{2,241},{3,0},{4,0},{5,40},{7,9},{8,13},{9,6},{10,0},{10,33},{22,3},{23,0},{23,31},{32,1},{45,9},{46,16},{47,17},{48,241},{51,65} };
+    { static const struct { int at; uint8_t v; } bad[] = { {2,0},{2,241},{3,0},{4,0},{5,40},{7,9},{8,13},{9,6},{10,0},{10,33},{22,3},{23,0},{23,31},{32,1},{45,9},{46,16},{47,17},{48,241},{51,74} };
       for (i = 0; i < (int)(sizeof bad / sizeof *bad); i++) { uint8_t keep = b[bad[i].at]; b[bad[i].at] = bad[i].v; n = sbc_profile_decode(b, sizeof b, &g, &fl); if (n) printf("accepted bad byte %d\n", bad[i].at); CHECK(!n); b[bad[i].at] = keep; } }
 }
 
@@ -352,6 +355,31 @@ static void test_links(void)
     f.step_count = 1; f.step[0] = (SBC_STEP){ SBC_STEP_SWEEP, SBC_SWEEP_GAME, 4 }; sbc_panel_init(&p, 1);
     for (i = 0; i < 60; i++) sbc_panel_frame(&p, &f, filter);
     CHECK(p.step == 0 && LEVEL(COMM1) == 0);
+
+    /* Which way the aiming lever points: nine places, and the dead zone is the middle. */
+    { SBC_AXIS_CAL cal[SBC_AXIS_COUNT]; static const struct { int x, y, at; } to[] = { { 0, 0, 4 }, { 0x5FF, -0x5FF, 4 }, { -0x7000, -0x7000, 0 }, { 0, -0x7000, 1 }, { 0x7000, -0x7000, 2 },
+          { -0x7000, 0, 3 }, { 0x7000, 0, 5 }, { -0x7000, 0x7000, 6 }, { 0, 0x7000, 7 }, { 0x7000, 0x7000, 8 }, { 0x7000, 0x1800, 5 }, { -0x1800, 0x7000, 7 }, { 0x7000, 0x4800, 8 }, { 0xC00, 0, 5 } };
+      static const int grid[9] = { SBC_BTN_F1, SBC_BTN_TANK_DETACH, SBC_BTN_FSS, SBC_BTN_F2, SBC_BTN_OVERRIDE, SBC_BTN_MANIPULATOR, SBC_BTN_F3, SBC_BTN_NIGHT_SCOPE, SBC_BTN_LINE_COLOR };
+      int k, m;
+      sbc_cal_defaults(cal); sbc_profile_defaults(&f); sbc_parse(REST, 26, &s); CHECK(s.aim == 0);
+      for (k = 0; k < 9; k++) f.light[grid[k] - 3].follows = (uint8_t)(SBC_CTL_AIM + k + 1);
+      CHECK(sbc_profile_valid(&f)); f.light[0].follows = SBC_CTL_AIM + SBC_AIM_COUNT + 1; CHECK(!sbc_profile_valid(&f)); f.light[0].follows = 0;
+      sbc_panel_init(&p, 0);
+      for (m = 0; m < 3; m++) /* round and round: Override and the like must not toggle */
+      for (k = 0; k < (int)(sizeof to / sizeof *to); k++) {
+          s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + to[k].x); s.axis[SBC_AXIS_AIM_Y] = (uint16_t)(0x8000 + to[k].y);
+          CHECK(sbc_aim(&s, cal) == to[k].at); s.aim = (uint8_t)(to[k].at + 1);
+          for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s);
+          for (i = 0; i < 9; i++) CHECK((p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level / 16 == 15) == (i == to[k].at));
+          CHECK(!p.on);
+      }
+      /* The buttons themselves work as before, and an unknown direction lights nothing. */
+      s.buttons = B(OVERRIDE); for (i = 0; i < 20; i++) sbc_panel_feed(&p, &f, &s); s.buttons = 0; CHECK(p.on == B(OVERRIDE)); p.on = 0;
+      s.aim = 0; for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s); for (i = 0; i < 9; i++) CHECK(p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level == 0);
+      /* It shows while the start-up waits for a button, and keeps out of a sweep. */
+      s.aim = 1; sbc_panel_init(&p, 1); for (i = 0; i < 200; i++) sbc_panel_feed(&p, &f, &s); CHECK(p.step == 0 && LEVEL(F1) == 15);
+      f.step_count = 1; f.step[0] = (SBC_STEP){ SBC_STEP_SWEEP, SBC_SWEEP_GAME, 30 }; sbc_panel_init(&p, 1); for (i = 0; i < 100; i++) sbc_panel_feed(&p, &f, &s); CHECK(p.step == 0 && LEVEL(F1) == 0);
+      sbc_parse(REST, 26, &s); }
 
     /* The new behaviours. */
     sbc_profile_defaults(&f); f.light[SBC_BTN_F1 - 3].does = SBC_DO_INVERT; f.light[SBC_BTN_F2 - 3].does = SBC_DO_TOGGLE_PULSE;
@@ -609,7 +637,7 @@ static void test_mouse(void)
     /* Following the lever: there and back is where it began; its noise does nothing. */
     fresh(); C.map.axis[SBC_AXIS_AIM_X] = (SBC_AXIS_ACTION){ SBC_SEND_MOUSE, SBC_MOUSE_X, SBC_MOUSE_FOLLOW << 1, 100 }; S.axis[0] = 0x3000; go(); CHECK(!R.mouse.x);
     memset(&t, 0, sizeof t); for (i = 0; i < 500; i++) { S.axis[0] = (uint16_t)(0x3000 + (i % 3) * 64); add(&t); } CHECK(!t.x);
-    memset(&t, 0, sizeof t); for (i = 0; i < 0x8000; i += 64) { S.axis[0] = (uint16_t)(0x3000 + i); add(&t); } CHECK(t.x > 1960 && t.x < 2010);
+    memset(&t, 0, sizeof t); for (i = 0; i < 0x8000; i += 64) { S.axis[0] = (uint16_t)(0x3000 + i); add(&t); } CHECK(t.x > 1880 && t.x < 1925); /* 1903, for the dead zone on the way */
     n = t.x; for (; i >= 0; i -= 64) { S.axis[0] = (uint16_t)(0x3000 + i); add(&t); } CHECK(n > 0 && t.x > -25 && t.x < 25);
     /* Lifted off, as it were, while the mouse is off. */
     C.layer.mouse = SBC_BTN_VT_LOCATION + 1; go(); S.axis[0] = 0xF000; go(); S.buttons = B(VT_LOCATION); go(); CHECK(!R.mouse.x);

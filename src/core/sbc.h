@@ -18,7 +18,7 @@ extern "C" {
 #define SBC_PID 0xD000
 
 #define SBC_DRIVER_VERSION_MAJOR 0
-#define SBC_DRIVER_VERSION_MINOR 5
+#define SBC_DRIVER_VERSION_MINOR 6
 
 /* ---- USB side ---------------------------------------------------------- */
 
@@ -67,6 +67,7 @@ typedef struct {
     uint8_t  tuner;                 /* 0..15                                  */
     int8_t   gear;                  /* R -2, N -1, between 0, 1..5            */
     uint8_t  modes;                 /* SBC_MODE_*, set by whoever runs the map */
+    uint8_t  aim;                   /* sbc_aim() + 1, 0 = not known           */
 } SBC_STATE;
 
 /* Everything that is either on or off, in one numbering: the 39 buttons, then
@@ -77,6 +78,11 @@ typedef struct {
 #define SBC_CTL_COUNT   62
 #define SBC_CTL_SHIFTED 62
 #define SBC_CTL_MOUSE   63
+/* Lamps can follow the way the aiming lever points as well: these nine, laid out
+ * like F1 to Line Color Change, from up and left by rows to down and right. */
+#define SBC_CTL_AIM     64
+#define SBC_AIM_COUNT   9
+#define SBC_AIM_REST    4
 #define SBC_MODE_SHIFTED 1
 #define SBC_MODE_MOUSE   2
 uint64_t sbc_controls(const SBC_STATE *s);
@@ -94,6 +100,8 @@ typedef struct {
 void     sbc_cal_defaults(SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 int      sbc_cal_valid(const SBC_AXIS_CAL *c);
 uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c);
+/* Which way the aiming lever points, 0..8; SBC_AIM_REST within its dead zone. */
+int      sbc_aim(const SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 
 /* How a control answers, applied after calibration. curve bends it: positive is
  * finer near rest, negative quicker. start is where it jumps to as soon as it
@@ -107,7 +115,8 @@ uint16_t sbc_curve_apply(uint16_t v, int axis, const SBC_CURVE *c);
 /* Measures calibration by watching the controls move, with no need to be told
  * what the user is doing. Feed it states; an axis is done once it has been to
  * its edges and, if it has a spring, has settled after leaving each of them.
- * The aiming lever has no spring: it gets plain end-to-end scaling. */
+ * The aiming lever has no spring: it gets plain end-to-end scaling, and keeps
+ * the dead zone it has, since there is no rest to measure one from. */
 typedef struct {
     uint16_t lo, hi;            /* travel seen                                */
     uint16_t rest_lo, rest_hi;  /* where it settled; lo > hi until it has     */
@@ -205,7 +214,8 @@ typedef struct {
     uint8_t bright;                 /* 0..15, scales the lamp when lit        */
     uint8_t dim;                    /* 0..15 when not lit, or SBC_DIM_SHARED  */
     uint8_t attack, release, pulse; /* 1..240, 0 = the shared speed           */
-    uint8_t follows;                /* control + 1 that also works it, 0 none */
+    uint8_t follows;                /* control + 1 that also works it, 0 none;
+                                     * SBC_CTL_AIM + 1.. lights it, no more   */
 } SBC_LIGHT;
 
 typedef struct {
@@ -251,6 +261,7 @@ typedef struct {
     uint8_t  startup, tuner;
     uint8_t  show;    /* light show covering the panel: SBC_WAVE_* + 1        */
     uint8_t  preview; /* 1 = idle lights now, until something is touched     */
+    uint8_t  aim;     /* as in SBC_STATE                                      */
     uint32_t show_from; /* ticks when the show began                          */
     int8_t   gear;
 } SBC_PANEL;

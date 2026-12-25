@@ -46,6 +46,7 @@ namespace MegaJockey
             using (var s = typeof(MainWindow).Assembly.GetManifestResourceStream("app.ico"))
                 Window.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Darken(Window);
+            QuietWheel();
             BuildPanel();
             BuildSide();
             BuildStartup();
@@ -54,6 +55,21 @@ namespace MegaJockey
             Select(new[] { FirstLamp });
             Refresh();
             ShowStatus(new Status());
+        }
+
+        /// <summary>Turning the wheel over a closed list would change it unnoticed. It scrolls the page instead.</summary>
+        void QuietWheel()
+        {
+            Window.PreviewMouseWheel += (o, e) =>
+            {
+                var at = e.OriginalSource as DependencyObject;
+                while (at is Visual && !(at is ComboBox)) at = VisualTreeHelper.GetParent(at);
+                var list = at as ComboBox;
+                if (list == null || list.IsDropDownOpen) return;
+                e.Handled = true;
+                var above = VisualTreeHelper.GetParent(list) as UIElement;
+                if (above != null) above.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = list });
+            };
         }
 
         // ---- The panel --------------------------------------------------
@@ -199,6 +215,13 @@ namespace MegaJockey
             AddSlider("Light up in", last, () => last - Nearest(live.Attack), v => live.Attack = Rates[last - v], v => Seconds(8.0 / Rates[last - v]));
             AddSlider("Fade out in", last, () => last - Nearest(live.Release), v => live.Release = Rates[last - v], v => Seconds(8.0 / Rates[last - v]));
             AddSlider("Pulse every", last, () => last - Nearest(live.Pulse), v => live.Pulse = Rates[last - v], v => Seconds(16.0 / Rates[last - v]));
+
+            foreach (var pair in new[] { Tuple.Create("ShowSwitches", (Func<bool>)(() => live.ShowsSwitches), (Action<bool>)(v => live.ShowSwitches(v))), Tuple.Create("ShowAim", (Func<bool>)(() => live.ShowsAim), (Action<bool>)(v => live.ShowAim(v))) })
+            {
+                var tick = Get<CheckBox>(pair.Item1);
+                refresh.Add(() => tick.IsChecked = pair.Item2());
+                tick.Click += (o, e) => { pair.Item3(tick.IsChecked == true); Changed(); };
+            }
 
             Choice("IdleAfter", IdleTimes.Select(m => m == 0 ? "Never" : m == 1 ? "After 1 minute" : "After " + m + " minutes").ToList(),
                 () => Enumerable.Range(0, IdleTimes.Length).OrderBy(i => Math.Abs(IdleTimes[i] - live.IdleMinutes)).First(),
@@ -389,6 +412,7 @@ namespace MegaJockey
             refresh.Add(() =>
             {
                 var names = OnControls ? Controls.PresetNames : OnShow ? ShowPresets : Lights.PresetNames;
+                Get<TextBlock>("PresetLabel").Text = OnControls ? "Controls presets" : OnShow ? "Light show presets" : "Lights presets";
                 Fill(presets, names);
                 presets.SelectedIndex = OnShow ? Array.FindIndex(names, n => SameFrames(ShowPreset(n), live.Frames)) : OnControls ? Array.FindIndex(names, n => Controls.Preset(n).Same(controls)) : Array.FindIndex(names, n => SameLook(Lights.Preset(n), live));
             });
@@ -430,7 +454,7 @@ namespace MegaJockey
 
         void Undo()
         {
-            controls = savedControls.Clone();
+            controls = Kept.Clone();
             if (!cal.Same(savedCal)) { cal = savedCal.Clone(); Send(cal.Encode(0)); }
             SendCurves();
             Replace(saved.Clone());
@@ -480,6 +504,7 @@ namespace MegaJockey
 
         void Save()
         {
+            if (editing != null) { StopEditing(true); if (!Unsaved) return; }
             Send(live.EncodeSettings(Lights.Save));
             Send(live.EncodeProfile(Lights.Save));
             Send(cal.Encode(Lights.Save));
@@ -493,7 +518,7 @@ namespace MegaJockey
             Refresh();
         }
 
-        bool Unsaved { get { return !(live.Same(saved) && controls.Same(savedControls) && cal.Same(savedCal)); } }
+        bool Unsaved { get { return !(live.Same(saved) && controls.Same(Kept) && cal.Same(savedCal)); } }
 
         void Closing(object o, CancelEventArgs e)
         {
@@ -545,7 +570,7 @@ namespace MegaJockey
             if (CurrentStep() == null && !Selected().Any()) lamps[FirstLamp].IsChecked = true;
             foreach (var r in refresh) r();
             RefreshEditors();
-            bool ready = state == LinkState.Ready, remap = !controls.Same(savedControls), changed = !live.Same(saved) || remap || !cal.Same(savedCal);
+            bool ready = state == LinkState.Ready, remap = !controls.Same(Kept), changed = !live.Same(saved) || remap || !cal.Same(savedCal);
             Get<Button>("TryIdle").IsEnabled = ready && live.Mode == Mode.Effects;
             var notes = new List<string>();
             if (live.Mode != Mode.Off)
@@ -556,13 +581,14 @@ namespace MegaJockey
             Get<TextBlock>("AllNote").Text = string.Join(" ", notes);
             Get<TextBlock>("AllNote").Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             RefreshControls();
+            RefreshControlsBar(ready, remap);
             Get<Button>("Revert").IsEnabled = changed;
             Get<Button>("SaveController").IsEnabled = changed && ready;
             Get<TextBlock>("Message").Text = !ready ? "You can edit and save files without the controller."
                 : OnTest ? !cal.Same(savedCal) ? "Trying the new calibration. Save it to keep it after unplugging." : "What you press here still reaches Windows and running games."
                 : OnGames ? changed ? "You have changes that are not saved yet." : ""
                 : OnShow ? state == LinkState.Ready && live.Frames.Count > 0 ? "The controller shows the picture you are editing." : ""
-                : OnControls ? remap ? "Save to use these controls. The controller may restart for a moment." : needsRestart ? "Unplug the controller and plug it in again to finish." : "These controls are in use."
+                : OnControls ? editing != null ? "Choose Done above to keep these for " + editing.Title + "." : remap ? "Save to use these controls. The controller may restart for a moment." : !cal.Same(savedCal) ? "Trying the new dead zone. Save to keep it." : needsRestart ? "Unplug the controller and plug it in again to finish." : "These controls are in use."
                 : live.Mode != Mode.Effects ? "Start-up, idle and per-button settings only show with Full effects."
                 : changed ? "Showing your changes. Save them to keep them after unplugging." : "Saved on this PC. Nothing is stored in the controller itself.";
             filling = false;
@@ -574,7 +600,7 @@ namespace MegaJockey
         {
             cal = k ?? new Calibration(); savedCal = cal.Clone(); tracker = null;
             bool edited = !live.Same(saved);
-            if (controls.Same(savedControls)) { bool other = !controls.Same(c); controls = c.Clone(); if (other) ShowFittingPicture(); }
+            if (editing == null && controls.Same(savedControls)) { bool other = !controls.Same(c); controls = c.Clone(); if (other) ShowFittingPicture(); }
             savedControls = c.Clone();
             sentCurves = c.EncodeCurves(0); SendCurves(); // where they were changed while it was away
             keptShow = sentShow = l.EncodeShow(0);
