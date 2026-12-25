@@ -4,9 +4,8 @@
  *
  * Why not simply another collection of the controller's own driver: programs that
  * know XInput skip a gamepad they also see as a plain HID device only if its name
- * contains "IG_", as on every Xbox controller. The name comes from the parent's
- * hardware ID. The controller's is given by USB; a software device's is ours to
- * choose. Without this, such programs list the controller twice.
+ * contains "IG_", as on every Xbox controller. The name comes from the parent's.
+ * The controller's is given by USB; a software device's is ours to choose. Without this, such programs list the controller twice.
  *
  *   hidclass.sys -> mshidumdf.sys -> WUDFRd.sys ~~> WUDFHost.exe: this DLL
  *

@@ -50,7 +50,7 @@ Invoke-Tool "$obj\test_sbc.exe" @()
 $parts = $umdf.Split('.')
 Invoke-Tool $cl ($common + '/LD', '/wd4201', '/wd4324', '/DUMDF_DRIVER', "/DUMDF_VERSION_MAJOR=$($parts[0])", "/DUMDF_VERSION_MINOR=$($parts[1])",
     "/I$wdk\Include\wdf\umdf\$umdf", "/I$wdk\Include\$sdk\km", "/I$wdk\Include\$sdk\shared", "$root\src\driver\driver.c", "$root\src\core\sbc.c", "/Fe$pkg\mj9000.dll" +
-    $link + "/PDB:$obj\mj9000.pdb", "/IMPLIB:$obj\mj9000.lib", "$wdk\Lib\wdf\umdf\x64\$umdf\WdfDriverStubUm.lib", 'ntdll.lib', 'kernel32.lib')
+    $link + "/PDB:$obj\mj9000.pdb", "/IMPLIB:$obj\mj9000.lib", "$wdk\Lib\wdf\umdf\x64\$umdf\WdfDriverStubUm.lib", 'ntdll.lib', 'kernel32.lib', 'advapi32.lib')
 
 # The Xbox controller, a small driver of its own.
 Invoke-Tool $cl ($common + '/LD', '/wd4201', '/wd4324', '/DUMDF_DRIVER', "/DUMDF_VERSION_MAJOR=$($parts[0])", "/DUMDF_VERSION_MINOR=$($parts[1])",

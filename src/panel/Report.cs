@@ -70,6 +70,7 @@ namespace MegaJockey
             line("HidHide", Service("HidHide"));
             line("ViGEmBus", Service("ViGEmBus"));
             line("Windows sees", controls.Devices() + (s.NeedsRestart ? " after a restart of the controller" : ""));
+            if (controls.Any(Sends.Gamepad)) line("Xbox controller", s.SeparatePad ? "a device of its own" : "built into the controller's driver");
             line("Preset", Controls.PresetNames.FirstOrDefault(n => Controls.Preset(n).Same(controls)) ?? "own controls");
             line("Lights", lights.Mode + (s.AppHasLights ? ", held by another program" : ""));
             line("Tested", tested);

@@ -3,8 +3,10 @@
 #include <swdevice.h>
 #include "../driver/feed.h"
 
-/* hidclass.sys puts "HID\" in place of the first part to name the gamepad:
- * HID\VID_0A7B&PID_D000&IG_00. That IG_ is what this is all about. */
+/* The device is SWD\VID_0A7B&PID_D000&IG_00\Gamepad, and hidclass.sys names the
+ * gamepad on it HID\VID_0A7B&PID_D000&IG_00\... after the middle part. That IG_
+ * is what this is all about. The hardware ID only finds mjpad.inf. */
+#define ENUMERATOR  L"VID_0A7B&PID_D000&IG_00"
 #define HARDWARE_ID L"MegaJockey\\VID_0A7B&PID_D000&IG_00"
 
 static HSWDEVICE g_device;
@@ -49,7 +51,7 @@ HRESULT vpad_start(void)
     c.result = E_PENDING;
     c.done = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!c.done) { feed_close(&g_feed); return E_OUTOFMEMORY; }
-    hr = SwDeviceCreate(L"MegaJockey", L"HTREE\\ROOT\\0", &info, 0, NULL, created, &c, &g_device);
+    hr = SwDeviceCreate(ENUMERATOR, L"HTREE\\ROOT\\0", &info, 0, NULL, created, &c, &g_device);
     if (SUCCEEDED(hr)) {
         /* Closing the device guarantees that the callback is not still to come. */
         hr = WaitForSingleObject(c.done, 15000) == WAIT_OBJECT_0 ? c.result : HRESULT_FROM_WIN32(ERROR_TIMEOUT);

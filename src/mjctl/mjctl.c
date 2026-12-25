@@ -165,6 +165,8 @@ static int cmd_status(void)
     if (h == INVALID_HANDLE_VALUE) { printf("Mode:       a different driver is in charge\n"); return 1; }
     if (!feature_get(h, SBC_HID_ID_STATUS, b)) { CloseHandle(h); return fail("Cannot read driver status"); }
     printf("Mode:       native game controller, driver %u.%u\n", b[1], b[2]);
+    if (b[58] & SBC_STATUS_WANTS_PAD || b[56] & SBC_HAS_PAD)
+        printf("Xbox pad:   %s\n", b[58] & SBC_STATUS_SEPARATE ? "a device of its own" : "part of the controller's driver");
     printf("Lights:     run by %s\n", b[3] ? "an application" : "the driver");
     if (read_state(h, &s, &c0)) {
         Sleep(1000);
@@ -635,12 +637,84 @@ static void combo_save(UINT64 v)
     RegSetKeyValueW(HKEY_LOCAL_MACHINE, SERVICE_KEY, L"Combo", REG_QWORD, &v, sizeof(v));
 }
 
+static DWORD param_get(const WCHAR *name)
+{
+    DWORD v = 0, n = sizeof(v);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, SERVICE_KEY, name, RRF_RT_REG_DWORD, NULL, &v, &n) == ERROR_SUCCESS ? v : 0;
+}
+
+/* On the disk before this returns, not merely some time later. */
+static int param_set(const WCHAR *name, DWORD v)
+{
+    HKEY key;
+    LSTATUS e = RegCreateKeyExW(HKEY_LOCAL_MACHINE, SERVICE_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL);
+    if (e == ERROR_SUCCESS) {
+        e = RegSetValueExW(key, name, 0, REG_DWORD, (const BYTE *)&v, sizeof(v));
+        if (e == ERROR_SUCCESS) e = RegFlushKey(key);
+        RegCloseKey(key);
+    }
+    return e == ERROR_SUCCESS;
+}
+
+/* The gamepad as a device of its own (see vpad.h) involves a driver of Windows'
+ * that is not ours to vouch for. So "PadStarting" is set while a new one settles.
+ * If that is still there when the service starts, the PC went down meanwhile:
+ * from then on the gamepad is part of the controller again, as it used to be. */
+#define SETTLED 20000 /* ms */
+static ULONGLONG g_pad_since, g_main_seen;
+static int g_pad_new;
+
+static void pad_settled(void)
+{
+    if (g_pad_new) param_set(L"PadStarting", 0);
+    g_pad_new = 0;
+}
+
+static void pad_end(void)
+{
+    vpad_stop();
+    pad_settled();
+}
+
+static void pad_give_up(void)
+{
+    param_set(L"SeparatePad", 0);
+    pad_end();
+}
+
+/* Creates or removes the gamepad as needed. here: the controller has just answered
+ * with these modes. Returns 1 if the controller has to restart to learn of a change. */
+static int pad_tend(int here, UINT8 modes, UINT8 devices)
+{
+    static int repaired;
+    ULONGLONG now = GetTickCount64();
+    int separate = param_get(L"SeparatePad") != 0;
+    if (here) g_main_seen = now;
+    if (g_pad_new && now - g_pad_since > SETTLED) pad_settled();
+    if (vpad_running() && (!separate || (here && !(modes & SBC_STATUS_WANTS_PAD)) || now - g_main_seen > 4000)) pad_end();
+    if (!here) return 0;
+    if (separate != ((modes & SBC_STATUS_SEPARATE) != 0)) return separate ? (devices & SBC_HAS_PAD) != 0 : (modes & SBC_STATUS_WANTS_PAD) != 0;
+    if (!separate || !(modes & SBC_STATUS_WANTS_PAD) || vpad_running()) return 0;
+    if (!param_set(L"PadStarting", 1)) return 0;
+    g_pad_new = 1;
+    g_pad_since = now;
+    if (FAILED(vpad_start())) { pad_give_up(); return 1; }
+    /* Windows' plain gamepad driver, from a time when ours was not there. */
+    if (!repaired && pad_driver()) {
+        repaired = 1;
+        vpad_stop();
+        if (FAILED(vpad_start())) { pad_give_up(); return 1; }
+    }
+    return 0;
+}
+
 static void service_loop(void)
 {
     SBC_COMBO_WATCH watch = {0};
     UINT64 combo = combo_load();
     UINT8 b[SBC_HID_FEATURE_MAX], combos = 0;
     int known = 0, tick = 0, repairs = 0;
+    if (param_get(L"PadStarting")) { param_set(L"SeparatePad", 0); param_set(L"PadStarting", 0); }
     while (!g_stop) {
         LONG ask = InterlockedExchange(&g_ask, 0);
         HANDLE h;
@@ -663,6 +737,13 @@ static void service_loop(void)
                 WaitForSingleObject(g_wake, 1500);
                 continue;
             }
+            if (ok && pad_tend(1, b[58], b[56]) && repairs < 2) {
+                repairs++;
+                usb_cycle();
+                known = 0;
+                WaitForSingleObject(g_wake, 1500);
+                continue;
+            }
             /* Never more than twice: restarting for ever would be worse. */
             if (ok && !known && b[56] & SBC_HAS_PAD && repairs < 2 && pad_driver()) {
                 repairs++;
@@ -674,10 +755,12 @@ static void service_loop(void)
             if (ok) { combos = b[55]; known = 1; }
         } else {
             known = 0;
+            pad_tend(0, 0, 0);
             if (++tick % 2 == 0 && combo && raw_combo(&watch, combo)) { cmd_switch(1); continue; }
         }
         WaitForSingleObject(g_wake, 250);
     }
+    pad_end();
 }
 
 static void WINAPI service_main(DWORD argc, LPWSTR *argv)
@@ -704,6 +787,17 @@ static int cmd_testpad(int seconds)
     return 0;
 }
 
+/* mjctl pad separate|builtin */
+static int cmd_pad(const char *how)
+{
+    int separate = !strcmp(how, "separate");
+    if (!separate && strcmp(how, "builtin") != 0) { fprintf(stderr, "Usage: mjctl pad separate|builtin\n"); return 2; }
+    if (!param_set(L"SeparatePad", separate)) { fprintf(stderr, "This needs an administrator prompt.\n"); return 1; }
+    usb_cycle(); /* the driver reads it when it starts */
+    printf("The Xbox controller is now %s.\n", separate ? "a device of its own" : "part of the controller's own driver; some programs will list it twice");
+    return 0;
+}
+
 static int cmd_service(void)
 {
     static const SERVICE_TABLE_ENTRYW table[] = { { SERVICE, service_main }, { NULL, NULL } };
@@ -719,6 +813,7 @@ int main(int argc, char **argv)
     if (!strcmp(c, "native"))    return cmd_switch(1);
     if (!strcmp(c, "raw"))       return cmd_switch(0);
     if (!strcmp(c, "service"))   return cmd_service();
+    if (!strcmp(c, "pad"))       return cmd_pad(argc > 2 ? argv[2] : "");
     if (!strcmp(c, "testpad"))   return cmd_testpad(argc > 2 ? atoi(argv[2]) : 10);
     if (!strcmp(c, "restart"))   { if (usb_cycle()) return 0; return fail("Could not restart the controller"); }
     if (!strcmp(c, "lights"))    return cmd_lights(argc - 2, argv + 2);
@@ -732,6 +827,8 @@ int main(int argc, char **argv)
            "  mjctl native             be a Windows game controller\n"
            "  mjctl raw                be raw USB for Steelbound, xemu, SBC v3.1\n"
            "  mjctl restart            unplug and replug the controller, electrically (administrator)\n"
+           "  mjctl pad separate|builtin   how games get the Xbox controller; builtin is the old way,\n"
+           "                           should the separate one ever cause trouble (administrator)\n"
            "  mjctl monitor            print controls as they move\n"
            "  mjctl calibrate [reset]  measure and save each axis's travel\n"
            "  mjctl lights [game|simple|off] [startup on|off] [pressed 0-15] [idle 0-15]\n"

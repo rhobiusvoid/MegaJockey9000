@@ -57,6 +57,10 @@ Set-ItemProperty $joy OEMName 'Steel Battalion Controller'
 # when a virtual keyboard or gamepad comes or goes.
 New-Service -Name MegaJockeySwitch -BinaryPathName "`"$dest\mjctl.exe`" service" -StartupType Automatic -DisplayName 'Mega Jockey 9000 mode switch' `
     -Description 'Switches the Steel Battalion controller between game controller and raw USB mode.' | Out-Null
+# The Xbox controller as a device of its own; the service takes this back if it causes trouble.
+$param = 'HKLM:\SYSTEM\CurrentControlSet\Services\MegaJockeySwitch\Parameters'
+New-Item -Force $param | Out-Null
+Set-ItemProperty $param SeparatePad 1 -Type DWord
 Start-Service MegaJockeySwitch
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Mega Jockey Panel.lnk")

@@ -586,10 +586,12 @@ namespace MegaJockey
 
         public void ShowFailure(string text) { Get<TextBlock>("Message").Text = text; }
 
+        bool separatePad;
         public void ShowStatus(Status s)
         {
-            if (state != s.State || s.State == LinkState.Searching)
+            if (state != s.State || s.State == LinkState.Searching || s.State == LinkState.Ready && separatePad != s.SeparatePad)
             {
+                separatePad = s.SeparatePad;
                 state = s.State;
                 string text = "Looking for the controller…", color = "#7E939E";
                 switch (state)

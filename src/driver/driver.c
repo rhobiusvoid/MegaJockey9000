@@ -16,6 +16,7 @@
 #include <wdfusb.h>
 #include <hidport.h>
 #include "../core/sbc.h"
+#include "feed.h"
 
 #define REG_SETTINGS    L"Settings"
 #define REG_CALIBRATION L"Calibration"
@@ -46,6 +47,8 @@ typedef struct {
     SBC_CONTROLS Controls;
     SBC_MAPPER   Mapper;
     UINT8        Devices;       /* SBC_HAS_* that Windows has been told about */
+    BOOLEAN      PadSeparate;   /* the gamepad is a device of its own, see pad.c */
+    FEED         Feed;          /* and gets its state through this            */
     BOOLEAN      NeedsRestart;  /* the map needs other devices                */
     UINT16       LetGo;         /* reports left to send nothing pressed       */
     SBC_REPORTS  Reports;
@@ -134,6 +137,31 @@ static void LampsCompute(DEVICE_CONTEXT *c)
     else if (c->HaveState) sbc_out_auto(c->LampsWanted, &c->State, &c->Panel, &c->Profile, &c->Settings);
     sbc_guest_lamps(&c->Guest, &c->Profile, c->LampsWanted);
     sbc_combo_lamps(&c->Combo, c->Settings.combo, c->LampsWanted);
+}
+
+/* ---- The gamepad as a device of its own --------------------------------- */
+
+/* Decided by mjctl's service: it creates that device, and falls back to one built
+ * into ours should it ever give trouble. */
+static BOOLEAN PadIsSeparate(void)
+{
+    DWORD v = 0, n = sizeof(v);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\MegaJockeySwitch\\Parameters",
+                        L"SeparatePad", RRF_RT_REG_DWORD, NULL, &v, &n) == ERROR_SUCCESS && v;
+}
+
+/* What Windows has to be told about in our own descriptor. */
+static UINT8 OwnDevices(const DEVICE_CONTEXT *c)
+{
+    return sbc_map_devices(&c->Controls) & ~(c->PadSeparate ? SBC_HAS_PAD : 0);
+}
+
+/* Lock held. */
+static void PadFeed(DEVICE_CONTEXT *c, const SBC_REPORTS *r, BOOLEAN fresh)
+{
+    if (!c->PadSeparate || !(sbc_map_devices(&c->Controls) & SBC_HAS_PAD)) return;
+    if (!c->Feed.data && (c->Counter % 50 || !feed_open(&c->Feed, 1))) return;
+    if (fresh) feed_write(&c->Feed, r->pad);
 }
 
 /* ---- Input ------------------------------------------------------------- */
@@ -228,6 +256,7 @@ void EvtUsbRead(WDFUSBPIPE Pipe, WDFMEMORY Buffer, size_t Length, WDFCONTEXT Con
     if (all || memcmp(r.pad, c->Reports.pad, sizeof(r.pad)) != 0)    c->Fresh |= SBC_HAS_PAD;
     if (all || memcmp(r.keys, c->Reports.keys, sizeof(r.keys)) != 0) c->Fresh |= SBC_HAS_KEY;
     MouseFeed(c, &r);
+    PadFeed(c, &r, (c->Fresh & SBC_HAS_PAD) != 0);
     c->Fresh &= c->Devices;
     c->Reports = r;
     c->HaveState = TRUE;
@@ -346,6 +375,7 @@ static void HidGetReport(DEVICE_CONTEXT *c, WDFREQUEST Request, BOOLEAN feature)
         out[56] = c->Devices;
         out[57] = c->NeedsRestart;
         out[58] = c->Mapper.modes;
+        if (c->PadSeparate) out[58] |= SBC_STATUS_SEPARATE | (sbc_map_devices(&c->Controls) & SBC_HAS_PAD ? SBC_STATUS_WANTS_PAD : 0);
         len = SBC_HID_STATUS_LEN;
     } else if (*id == SBC_HID_ID_MAP) {
         sbc_map_encode(out, &c->Controls.map, 0);
@@ -436,7 +466,7 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
             if (!(flags & SBC_FLAG_MORE)) {
                 /* Windows reads the list of devices once, at the start. mjctl's
                  * service sees this in the status report and restarts us. */
-                c->NeedsRestart = sbc_map_devices(&c->Controls) != c->Devices;
+                c->NeedsRestart = OwnDevices(c) != c->Devices;
                 if (c->NeedsRestart) c->LetGo = 250;
             }
             flags |= SBC_FLAG_SAVE;
@@ -625,9 +655,14 @@ NTSTATUS EvtD0Exit(WDFDEVICE Device, WDF_POWER_DEVICE_STATE Target)
 
     WdfSpinLockAcquire(c->Lock);
     c->Running = FALSE;
+    if (c->Feed.data) { SBC_REPORTS none; sbc_reports_neutral(&none); feed_write(&c->Feed, none.pad); }
     WdfSpinLockRelease(c->Lock);
     WdfIoTargetStop(WdfUsbTargetPipeGetIoTarget(c->InPipe), WdfIoTargetCancelSentIo);
     WdfIoTargetStop(out, WdfIoTargetCancelSentIo);
+
+    WdfSpinLockAcquire(c->Lock); /* no more reports now */
+    feed_close(&c->Feed);
+    WdfSpinLockRelease(c->Lock);
 
     /* Leave the panel dark. Fails harmlessly if the controller is gone. */
     if (NT_SUCCESS(WdfIoTargetStart(out))) {
@@ -671,7 +706,8 @@ NTSTATUS EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT Init)
     status = WdfSpinLockCreate(&attr, &c->Lock);
     if (!NT_SUCCESS(status)) return status;
     ConfigLoad(device, c);
-    c->Devices = sbc_map_devices(&c->Controls);
+    c->PadSeparate = PadIsSeparate();
+    c->Devices = OwnDevices(c);
 
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queue, WdfIoQueueDispatchParallel);
     queue.EvtIoDeviceControl = EvtIoctl;

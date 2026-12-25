@@ -327,6 +327,9 @@ void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_U
  * [58] SBC_MODE_* now on */
 #define SBC_HID_ID_STATUS      5
 #define SBC_HID_STATUS_LEN     59
+/* Bits of its last byte, on top of SBC_MODE_*. */
+#define SBC_STATUS_WANTS_PAD   4 /* controls send gamepad input, and mjctl's service should create the gamepad */
+#define SBC_STATUS_SEPARATE    8 /* the gamepad is a device of its own, never part of this one */
 
 /* Report 6, feature: [1] flags, then the profile: attack, release, pulse,
  * restart, idle minutes, idle effect, step count, 12 x {type, arg, time},

@@ -22,6 +22,7 @@ namespace MegaJockey
         public uint Reports;                // USB reports so far, 4 ms each
         public bool NeedsRestart;           // the controls only take full effect after one
         public bool SecondSet, MouseOn;     // in use right now
+        public bool SeparatePad;            // the Xbox controller is a device of its own, so nothing lists it twice
     }
 
     /// <summary>Talks to the driver's control interface on a thread of its own, so
@@ -132,7 +133,7 @@ namespace MegaJockey
             if (gear < 0 || gear > 0 && gear <= 5) s.Controls |= 1UL << (MegaJockey.Controls.FirstGear + (gear < 0 ? gear + 2 : gear + 1));
             s.Controls |= 1UL << (MegaJockey.Controls.FirstTuner + (b[33] & 15));
             s.NeedsRestart = b[57] != 0;
-            s.SecondSet = (b[58] & 1) != 0; s.MouseOn = (b[58] & 2) != 0;
+            s.SecondSet = (b[58] & 1) != 0; s.MouseOn = (b[58] & 2) != 0; s.SeparatePad = (b[58] & 8) != 0;
             for (int lamp = 4; lamp < 42; lamp++) s.Lamps[lamp] = b[35 + lamp / 2 - 2] >> (lamp % 2 * 4) & 15;
             StatusChanged(s);
             return true;

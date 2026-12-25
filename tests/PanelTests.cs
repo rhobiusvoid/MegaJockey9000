@@ -173,6 +173,7 @@ namespace MegaJockey
             var map = sent.Last();
             Check(map[0] == 8 && map[3 + 2] == 2 && map[4 + 2] == 0x28 && map[3 + 2 * 43] == 0x13 && map[127 + 8] == 2 && map[127 + 9] == 0x04 && map[127 + 10] == 0x07 && map[127 + 11] == 30, "controls saved");
             Check(!Get<Button>(w, "SaveController").IsEnabled && Get<TextBlock>(w, "DevicesText").Text.Contains("joystick, an Xbox controller and a keyboard"), "devices named");
+            Check(Get<TextBlock>(w, "DevicesText").Text.Contains("second time"), "a built-in gamepad is listed twice"); w.ShowStatus(new Status { State = LinkState.Ready, SeparatePad = true }); Check(!Get<TextBlock>(w, "DevicesText").Text.Contains("second time"), "a separate one is not"); w.ShowStatus(new Status { State = LinkState.Ready });
             pick("Fire"); Get<ComboBox>(w, "Sends").SelectedIndex = (int)Sends.Joystick; Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Get<ComboBox>(w, "Sends").SelectedIndex == (int)Sends.Key, "undo on the controls page");
             Get<CheckBox>(w, "SelectPressed").IsChecked = true;

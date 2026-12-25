@@ -298,7 +298,7 @@ namespace MegaJockey
             }
             if (axes.Count > 0) Get<CheckBox>("Reversed").IsChecked = axes.All(i => Axs[i].Reversed);
             Get<CheckBox>("HideJoystick").IsChecked = controls.HideJoystick;
-            Get<TextBlock>("DevicesText").Text = "Windows sees " + controls.Devices() + "." + (controls.Any(Sends.Gamepad) ? " Some games list the Xbox controller a second time, as a plain gamepad." : "");
+            Get<TextBlock>("DevicesText").Text = "Windows sees " + controls.Devices() + "." + (controls.Any(Sends.Gamepad) && !separatePad ? " Some games list the Xbox controller a second time, as a plain gamepad." : "");
             RefreshExtras(one, sends, buttons, axes);
             RefreshPictures();
             RefreshShow();
