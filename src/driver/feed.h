@@ -45,7 +45,7 @@ static __inline int feed_open(FEED *f, int write)
 static __inline void feed_write(FEED *f, const UINT8 report[SBC_HID_PAD_LEN])
 {
     LONG now = (LONG)GetTickCount();
-    InterlockedIncrement(&f->data->seq);
+    InterlockedOr(&f->data->seq, 1); /* not +1: a writer that died half way left it odd */
     CopyMemory(f->data->report, report, SBC_HID_PAD_LEN);
     f->data->tick = now ? now : 1;
     InterlockedIncrement(&f->data->seq);

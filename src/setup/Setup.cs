@@ -82,9 +82,9 @@ namespace MegaJockey
         }
         void Copy() { try { Clipboard.SetText("Mega Jockey 9000 setup " + Version + ", " + Environment.OSVersion.VersionString + "\r\n\r\n" + log); } catch (COMException) { } }
 
-        internal void Welcome()
+        void Welcome() { Welcome(Directory.Exists(Home)); }
+        internal void Welcome(bool there)
         {
-            bool there = Directory.Exists(Home);
             Clear(there ? "Update the Mega Jockey 9000 driver" : "Install the Mega Jockey 9000 driver");
             Write("Makes the Steel Battalion controller work in Windows, with its lights, and adds Mega Jockey Panel to set it up.");
             if (there) Write("Your settings are kept.");

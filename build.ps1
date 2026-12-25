@@ -44,6 +44,8 @@ $link = '/link', '/DYNAMICBASE', '/NXCOMPAT', '/guard:cf', '/DEBUG', '/OPT:REF',
 
 # --- Tests ------------------------------------------------------------------
 Invoke-Tool $cl ($common + '/wd4127', '/wd4244', "$root\tests\test_sbc.c", "$root\src\core\sbc.c", "/Fe$obj\test_sbc.exe")
+Invoke-Tool $cl ($common + '/wd4127', '/wd4244', "$root\tests\fuzz_sbc.c", "$root\src\core\sbc.c", "/Fe$obj\fuzz_sbc.exe")
+$fuzz = Start-Process "$obj\fuzz_sbc.exe" 5 -NoNewWindow -PassThru; $null = $fuzz.Handle # its result is looked at below
 Invoke-Tool "$obj\test_sbc.exe" @()
 
 # --- Driver -----------------------------------------------------------------
@@ -70,6 +72,7 @@ $csc = '/nologo', '/optimize+', '/warnaserror+', '/platform:x64', "/lib:$net\WPF
 $panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne', 'Say', 'SettingsPage', 'Guide', 'Access' | ForEach-Object { "$root\src\panel\$_.cs" }
 Invoke-Tool "$net\csc.exe" ($csc + '/target:exe', "/out:$obj\test_panel.exe", '/main:MegaJockey.PanelTests' + $panel + "$root\tests\PanelTests.cs")
 Invoke-Tool "$obj\test_panel.exe" @()
+$fuzz.WaitForExit(); if ($fuzz.ExitCode) { throw "fuzz_sbc.exe failed with exit code $($fuzz.ExitCode)" }
 "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyTitle(`"Mega Jockey Panel`")]" | Out-File -Encoding utf8 "$obj\version.cs"
 Invoke-Tool "$net\csc.exe" ($csc + '/target:winexe', "/win32icon:$root\src\panel\app.ico", "/win32manifest:$root\src\panel\app.manifest",
     "/out:$pkg\MegaJockeyPanel.exe" + $panel + "$obj\version.cs")

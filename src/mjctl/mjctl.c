@@ -711,10 +711,13 @@ static void service_loop(void)
     UINT64 combo = combo_load();
     UINT8 b[SBC_HID_FEATURE_MAX], combos = 0;
     int known = 0, tick = 0, repairs = 0;
+    ULONGLONG repaired = 0;
     if (param_get(L"PadStarting")) { param_set(L"SeparatePad", 0); param_set(L"PadStarting", 0); }
     while (!g_stop) {
         LONG ask = InterlockedExchange(&g_ask, 0);
         HANDLE h;
+        if (repairs && !repaired) repaired = GetTickCount64();
+        if (repairs && GetTickCount64() - repaired > 600000) { repairs = 0; repaired = 0; } /* that worked out */
         if (ask) { cmd_switch(ask == CONTROL_NATIVE); ZeroMemory(&watch, sizeof(watch)); known = 0; continue; }
 
         /* Opened anew each time: a handle kept open would keep Windows from

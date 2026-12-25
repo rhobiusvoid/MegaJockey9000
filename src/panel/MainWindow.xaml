@@ -540,7 +540,7 @@
         <TextBlock x:Name="AboutVersion" Style="{StaticResource Head}"/>
         <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="Free and open, made by fans for the Steel Battalion community. Not affiliated with Capcom or Microsoft."/>
         <Button x:Name="GuideAgain" Content="Show the welcome again" HorizontalAlignment="Left" Margin="0,14,0,0"/>
-        <Button x:Name="ProjectPage" Content="Project page and guide" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+        <Button x:Name="ProjectPage" Content="Guide and questions" HorizontalAlignment="Left" Margin="0,8,0,0"/>
         <TextBlock Style="{StaticResource Note}" Margin="0,18,0,0" Text="Something wrong? The Test page has a report you can copy."/>
       </StackPanel>
       <ScrollViewer x:Name="TestSide" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">

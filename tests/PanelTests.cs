@@ -532,7 +532,7 @@ namespace MegaJockey
             if (args2 == "settings") { Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Get<RadioButton>(w, "SettingsPage").IsChecked = true; w.ShowReleased(new Version(99, 0, 0), true); }
             if (args2 == "blue") { Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "Glow").SelectedIndex = 2; Get<RadioButton>(w, "LightsPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 != null && args2.StartsWith("guide")) { w.StartGuide(); for (int i = 1; i < args2[5] - '0'; i++) Get<Button>(w, i == 3 ? "GuideNo" : "GuideYes").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowStatus(s); }
-            if (args2 != null && args2.StartsWith("ja")) Get<RadioButton>(w, new[] { "LightsPage", "ControlsPage", "SettingsPage", "TestPage", "GamesPage" }[args2[2] - '0']).IsChecked = true;
+            if (args2 != null && (args2.StartsWith("ja") || args2.StartsWith("p_"))) Get<RadioButton>(w, new[] { "LightsPage", "ControlsPage", "SettingsPage", "TestPage", "GamesPage" }[args2[2] - '0']).IsChecked = true;
             if (args2 == "narrow") { w.Window.Width = 1080; w.Window.Height = 640; w.ShowStatus(s); }
             if (args2 == "large") { w.UseSettings(new GameSettings { TextSize = 130 }); Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "TextSize").SelectedIndex = 1; Get<RadioButton>(w, "TestPage").IsChecked = true; }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }

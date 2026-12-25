@@ -17,16 +17,14 @@ position, and panel lights that behave as they do in the game.
 - **Hold four buttons to switch to raw USB** for Steelbound, xemu passthrough and
   SBC v3.1, which need the controller to themselves, and again to switch back.
 
-Status: 0.7, early. See [What has been tested](#what-has-been-tested).
+Status: 0.8, early. See [What has been tested](#what-has-been-tested).
 
 ## Install
 
-Needs 64-bit Windows 10 version 1809 or later. In an administrator PowerShell,
-from the unpacked release folder:
+Needs 64-bit Windows 10 version 1809 or later. Open `MegaJockey9000-Setup-….exe` from the
+releases page. The [guide](docs/GUIDE.md) shows each step, and answers common questions.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
+![Mega Jockey Panel](docs/images/lights.png)
 
 Windows only accepts driver packages signed by a certificate it trusts, and this
 project does not have a Microsoft-issued signature. The installer therefore
@@ -40,11 +38,11 @@ keyboard or mouse comes or goes. While the
 controller is in raw mode it looks for the button combo about twice a second, except
 while Steelbound, xemu or SBC is running.
 
-To remove the driver, the service and the certificate:
+To remove everything: Windows Settings, Apps, *Mega Jockey 9000 driver*.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:ProgramFiles\MegaJockey9000\uninstall.ps1"
-```
+Setup only runs the two scripts in [src/install](src/install). They can also be run by hand,
+from an administrator PowerShell in the `package` folder that `build.ps1` makes. For many PCs,
+`Setup.exe --quiet` installs without a window, and `--uninstall --quiet` removes.
 
 ## Controls
 
@@ -114,9 +112,13 @@ far your levers and pedals really go, sets their dead zones, and copies a proble
 to paste where you ask for help. The report has versions, settings and error numbers, and
 does not name you.
 
+**Settings** has the language (English or Japanese), text size, green or blue buttons, a backup
+of everything in one file, and a notice about new versions, which asks GitHub at most once a
+day and only if you want it.
+
 **Save** stores everything on this PC, so the program does not need to run. Without
-saving, lights last until the controller is unplugged, and controls do not change. To
-move your setup to another PC, use **Save as**. Only changing over for games needs it.
+saving, lights last until the controller is unplugged, and controls do not change. Your
+settings follow the controller to any USB port. For another PC, back them up on the Settings page.
 
 **Switching to Steelbound or xemu:** press the button at the top, or hold Eject, Cockpit
 Hatch, Ignition and Start for 1.5 seconds. Their lights blink while you hold them. To
@@ -182,10 +184,13 @@ On one controller, on Windows 10 22H2 with test signing off:
   with lever travel simulated through the calibration
 - Lights from Python, C and the command line, and the Elite Dangerous example with a
   made-up game status
+- Moving the controller to a USB port it was never on: it works at once, with all its settings
+- Setup: installing, updating over a running panel, and removing it from Windows' list of apps
+- Random and damaged reports by the hundred thousand, with memory guarded against overruns
 - Saved settings, invalid reports, light timeouts, ten disable/enable cycles,
   switching to raw USB and back, reinstalling over an existing copy
 
-Not tested: Windows 11, Secure Boot turned on (the design should not depend on
+Not tested: the Japanese texts by somebody who speaks it, Windows 11, Secure Boot turned on (the design should not depend on
 it), sleep and resume, more than one game, the Elite Dangerous
 example with the game itself, and Steelbound or xemu themselves in raw mode.
 
@@ -197,8 +202,8 @@ Install Visual Studio 2022 Build Tools with the C++ x64 compiler, then:
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-It fetches the Windows SDK and WDK from NuGet, runs the unit tests, and leaves
-an installable package in `package`.
+It fetches the Windows SDK and WDK from NuGet, runs the tests, and leaves the setup file in
+`release`.
 
 | | |
 |---|---|
@@ -207,7 +212,8 @@ an installable package in `package`.
 | `src/panel` | Mega Jockey Panel. C#, built with the compiler that is part of Windows |
 | `src/mjctl` | Control tool, and sample code for the HID interface |
 | `kit` | [Lights from your game or script](kit/README.md) |
-| `docs` | [USB protocol](docs/PROTOCOL.md), [HID interface](docs/HID.md), [lights](docs/LIGHTS.md) |
+| `src/setup` | The setup program |
+| `docs` | [Guide](docs/GUIDE.md), [USB protocol](docs/PROTOCOL.md), [HID interface](docs/HID.md), [lights](docs/LIGHTS.md) |
 
 ## Related projects
 

@@ -429,7 +429,7 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
     WDFMEMORY mem;
     size_t len, id;
     PUCHAR in;
-    UINT8 flags = 0;
+    UINT8 flags = 0, keep[SBC_HID_FEATURE_MAX] = {0};
     int ok = 0;
 
     status = WdfRequestRetrieveOutputMemory(Request, &mem);
@@ -498,15 +498,17 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
     if (!ok) goto done;
 
     status = STATUS_SUCCESS;
+    /* Whole, whatever length an older program sent; zeros stand for the usual. */
+    memcpy(keep, in, len < sizeof(keep) ? len : sizeof(keep));
     if (flags & SBC_FLAG_SAVE)
-        status = id == SBC_HID_ID_CAL     ? RegSave(Device, REG_CALIBRATION, in, SBC_HID_CAL_LEN)
-               : id == SBC_HID_ID_MAP     ? RegSave(Device, REG_MAP, in, SBC_HID_MAP_LEN)
-               : id == SBC_HID_ID_LAYER   ? RegSave(Device, REG_LAYER, in, SBC_HID_LAYER_LEN)
-               : id == SBC_HID_ID_MACROS  ? RegSave(Device, REG_MACROS, in, SBC_HID_MACROS_LEN)
-               : id == SBC_HID_ID_CURVES  ? RegSave(Device, REG_CURVES, in, SBC_HID_CURVES_LEN)
-               : id == SBC_HID_ID_SHOW    ? RegSave(Device, REG_SHOW, in, SBC_HID_SHOW_LEN)
-               : id == SBC_HID_ID_PROFILE ? RegSave(Device, REG_PROFILE, in, SBC_HID_PROFILE_LEN)
-                                          : RegSave(Device, REG_SETTINGS, in, SBC_HID_SETTINGS_LEN);
+        status = id == SBC_HID_ID_CAL     ? RegSave(Device, REG_CALIBRATION, keep, SBC_HID_CAL_LEN)
+               : id == SBC_HID_ID_MAP     ? RegSave(Device, REG_MAP, keep, SBC_HID_MAP_LEN)
+               : id == SBC_HID_ID_LAYER   ? RegSave(Device, REG_LAYER, keep, SBC_HID_LAYER_LEN)
+               : id == SBC_HID_ID_MACROS  ? RegSave(Device, REG_MACROS, keep, SBC_HID_MACROS_LEN)
+               : id == SBC_HID_ID_CURVES  ? RegSave(Device, REG_CURVES, keep, SBC_HID_CURVES_LEN)
+               : id == SBC_HID_ID_SHOW    ? RegSave(Device, REG_SHOW, keep, SBC_HID_SHOW_LEN)
+               : id == SBC_HID_ID_PROFILE ? RegSave(Device, REG_PROFILE, keep, SBC_HID_PROFILE_LEN)
+                                          : RegSave(Device, REG_SETTINGS, keep, SBC_HID_SETTINGS_LEN);
     LampsKick(c);
     if (NT_SUCCESS(status)) { WdfRequestCompleteWithInformation(Request, status, len); return; }
 done:
@@ -730,15 +732,15 @@ NTSTATUS EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT Init)
     c->PadSeparate = PadIsSeparate();
     c->Devices = OwnDevices(c);
 
+    WDF_IO_QUEUE_CONFIG_INIT(&queue, WdfIoQueueDispatchManual); /* first: the other one uses it */
+    queue.PowerManaged = WdfFalse;
+    status = WdfIoQueueCreate(device, &queue, WDF_NO_OBJECT_ATTRIBUTES, &c->ReadQueue);
+    if (!NT_SUCCESS(status)) return status;
+
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queue, WdfIoQueueDispatchParallel);
     queue.EvtIoDeviceControl = EvtIoctl;
     queue.PowerManaged = WdfFalse;
-    status = WdfIoQueueCreate(device, &queue, WDF_NO_OBJECT_ATTRIBUTES, NULL);
-    if (!NT_SUCCESS(status)) return status;
-
-    WDF_IO_QUEUE_CONFIG_INIT(&queue, WdfIoQueueDispatchManual);
-    queue.PowerManaged = WdfFalse;
-    return WdfIoQueueCreate(device, &queue, WDF_NO_OBJECT_ATTRIBUTES, &c->ReadQueue);
+    return WdfIoQueueCreate(device, &queue, WDF_NO_OBJECT_ATTRIBUTES, NULL);
 }
 
 NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)

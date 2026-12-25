@@ -104,7 +104,7 @@ namespace MegaJockey
                 SettingsNote("Everything from the backup is in use.");
             };
             Get<Button>("GuideAgain").Click += (o, e) => StartGuide();
-            Get<Button>("ProjectPage").Click += (o, e) => Open(Project);
+            Get<Button>("ProjectPage").Click += (o, e) => Open(Project + "/blob/main/docs/GUIDE.md");
             Get<TextBlock>("AboutVersion").Text = "Mega Jockey Panel " + Mine;
         }
 

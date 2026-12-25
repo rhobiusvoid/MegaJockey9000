@@ -21,9 +21,9 @@ namespace MegaJockey
         static List<KeyValuePair<Regex, string>> patterns;
         static readonly Dictionary<string, string> known = new Dictionary<string, string>();
         /// <summary>For the tests: what was asked for and is not in the list.</summary>
-        internal static HashSet<string> Missing;
+        internal static HashSet<string> Missing = null;
         /// <summary>For the tests: looks everything up, but still says it in English.</summary>
-        internal static bool Echo;
+        internal static bool Echo = false;
 
         public static bool Japanese { get { return words != null; } }
 

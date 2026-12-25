@@ -587,7 +587,7 @@ Could not open the file.	ファイルを開けませんでした。
 Free and open, made by fans for the Steel Battalion community.	鉄騎のコミュニティのためにファンが作った、無料でオープンなソフトです。
 Not affiliated with Capcom or Microsoft.	カプコンおよび Microsoft とは関係ありません。
 Show the welcome again	最初の案内をもう一度表示
-Project page and guide	プロジェクトのページとガイド
+Guide and questions	ガイドとよくある質問（英語）
 The Test page has a report you can copy.	「テスト」ページでレポートをコピーできます。
 =Version {0} is out. You have {1}.	バージョン {0} が公開されています。お使いのものは {1} です。
 Open the download page	ダウンロードページを開く
