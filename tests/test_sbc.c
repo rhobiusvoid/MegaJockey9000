@@ -1,6 +1,7 @@
 /* Unit tests for the protocol core. No framework: exit code is the result. */
 #include "../src/core/sbc.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "motion.h"
 
@@ -739,6 +740,50 @@ static void test_guest(void)
     play[2] = SBC_WAVE_COUNT; CHECK(!sbc_guest_play(&g, play, sizeof play));
 }
 
+static int drawn(const uint8_t *o) { int l, n = 0; for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) n += lamp(o, l); return n; }
+
+/* Too much light at once can burn out the controller. */
+static void test_limit(void)
+{
+    uint8_t o[SBC_USB_OUT_LEN], was[SBC_USB_OUT_LEN]; int i, k, l, v;
+    CHECK(SBC_LAMP_BUDGET == 138 && 2 * SBC_LAMP_WIRED <= SBC_LAMP_BUDGET);
+
+    /* Up to nine full lamps are left as they are. */
+    sbc_out_init(o); for (l = 0; l < 9; l++) sbc_out_set_lamp(o, 4 + 3 * l, 15);
+    memcpy(was, o, sizeof o); sbc_out_limit(o); CHECK(!memcmp(o, was, sizeof o));
+    sbc_out_set_lamp(o, 40, 15); sbc_out_limit(o); CHECK(drawn(o) <= SBC_LAMP_BUDGET && lamp(o, 4) == 13 && lamp(o, 40) == 13 && lamp(o, 5) == 0);
+
+    /* The whole panel at any one level: never too much, never dark, all alike. */
+    for (v = 1; v <= 15; v++) {
+        sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) sbc_out_set_lamp(o, l, (uint8_t)v);
+        sbc_out_limit(o); CHECK(drawn(o) <= SBC_LAMP_BUDGET && o[0] == 0 && o[1] == 0x16 && lamp(o, 34) == 0);
+        for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (l != 34) CHECK(lamp(o, l) == (v < 3 ? v : 3));
+    }
+
+    /* A pressed button still stands out on a lit panel. */
+    sbc_out_init(o); for (l = 4; l < 34; l++) sbc_out_set_lamp(o, l, 6);
+    sbc_out_set_lamp(o, 10, 15); sbc_out_limit(o); CHECK(lamp(o, 10) >= 2 * lamp(o, 11) && lamp(o, 11) >= 3);
+
+    /* Anything: within the budget, nothing brighter than it was, nothing put out or made to
+     * flicker, the order kept, and doing it twice changes nothing. */
+    srand(7);
+    for (i = 0; i < 20000; i++) {
+        int bad = 0, most = 1 + rand() % 15;
+        sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (l != 34) sbc_out_set_lamp(o, l, (uint8_t)(rand() % (most + 1)));
+        memcpy(was, o, sizeof o); sbc_out_limit(o);
+        for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) {
+            int a = lamp(was, l), b = lamp(o, l);
+            bad |= b > a || b < (a < 2 ? a : 2);
+            for (k = SBC_LAMP_FIRST; k < l; k++) bad |= lamp(was, k) > a && lamp(o, k) < b;
+        }
+        if (drawn(was) <= SBC_LAMP_BUDGET) bad |= memcmp(o, was, sizeof o) != 0;
+        bad |= drawn(o) > SBC_LAMP_BUDGET;
+        memcpy(was, o, sizeof o); sbc_out_limit(o); bad |= memcmp(o, was, sizeof o) != 0;
+        if (bad) { CHECK(!"limit"); break; }
+    }
+    CHECK(i == 20000);
+}
+
 static void test_features(void)
 {
     SBC_SETTINGS s, t; SBC_AXIS_CAL c[SBC_AXIS_COUNT], d[SBC_AXIS_COUNT];
@@ -813,7 +858,7 @@ static void test_descriptor(void)
 
 int main(void)
 {
-    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_curves(); test_layer(); test_dials(); test_macros(); test_mouse(); test_shows(); test_guest(); test_features(); test_descriptor();
+    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_curves(); test_layer(); test_dials(); test_macros(); test_mouse(); test_shows(); test_guest(); test_limit(); test_features(); test_descriptor();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

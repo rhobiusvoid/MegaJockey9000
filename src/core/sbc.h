@@ -56,6 +56,12 @@ enum {
 #define SBC_LAMP_GEAR_1 37
 #define SBC_LAMP_LAST   41
 #define SBC_LAMP_MAX    15 /* brightest */
+#define SBC_LAMP_WIRED  37 /* 4..41 without 34 */
+
+/* The most the panel may draw, as the sum of all lamp levels: a quarter of every
+ * lamp at full brightness. More could burn out the controller's chips, for which
+ * there are no spare parts. Not a setting on purpose; see docs/LIGHTS.md. */
+#define SBC_LAMP_BUDGET (SBC_LAMP_WIRED * SBC_LAMP_MAX / 4)
 
 /* Gear lever byte; 0 means "between two gears". */
 #define SBC_GEAR_R (-2)
@@ -168,6 +174,9 @@ int  sbc_settings_valid(const SBC_SETTINGS *s);
 
 void sbc_out_init(uint8_t out[SBC_USB_OUT_LEN]);
 void sbc_out_set_lamp(uint8_t out[SBC_USB_OUT_LEN], int lamp, uint8_t level);
+/* Dims everything alike if it is more than SBC_LAMP_BUDGET. Has to be the last
+ * thing done to a report before it goes to the controller. */
+void sbc_out_limit(uint8_t out[SBC_USB_OUT_LEN]);
 
 /* Game mode. By default a re-implementation of how the panel behaves in Steel
  * Battalion, as far as it follows from the controls alone; see docs/LIGHTS.md.

@@ -45,3 +45,6 @@ low byte of every axis comes first, at the even offset, so they start at byte 8.
 | 4-33 | Eject to Comm 5, in button order (lamp = bit number + 1) |
 | 34 | Not used |
 | 35-41 | Gear R, N, 1, 2, 3, 4, 5 |
+
+**Do not light everything at full brightness.** The controller does not limit it, and it may
+burn out its chips. See [LIGHTS.md](LIGHTS.md#never-too-much-light-at-once).

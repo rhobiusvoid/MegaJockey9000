@@ -290,6 +290,31 @@ void sbc_out_set_lamp(uint8_t out[SBC_USB_OUT_LEN], int lamp, uint8_t level)
     *b = (lamp & 1) ? (uint8_t)((*b & 0x0F) | (level << 4)) : (uint8_t)((*b & 0xF0) | level);
 }
 
+static int out_lamp(const uint8_t *out, int lamp) { return out[lamp / 2] >> (4 * (lamp & 1)) & 15; }
+
+void sbc_out_limit(uint8_t out[SBC_USB_OUT_LEN])
+{
+    uint8_t level[SBC_LAMP_LAST + 1] = {0};
+    int lamp, share, sum, total = 0;
+
+    sbc_out_set_lamp(out, SBC_LAMP_GEAR_R - 1, 0); /* not wired */
+    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) total += out_lamp(out, lamp);
+    if (total <= SBC_LAMP_BUDGET) return;
+
+    /* At level 1 lamps flicker, so none is dimmed to less than 2. That can add up to
+     * too much again: then the others get less. All lamps at 2 are within the budget. */
+    for (share = SBC_LAMP_BUDGET; share >= 0; share--) {
+        for (lamp = SBC_LAMP_FIRST, sum = 0; lamp <= SBC_LAMP_LAST; lamp++) {
+            int v = out_lamp(out, lamp), to = v * share / total;
+            if (to < 2) to = v < 2 ? v : 2;
+            level[lamp] = (uint8_t)to;
+            sum += to;
+        }
+        if (sum <= SBC_LAMP_BUDGET) break;
+    }
+    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) sbc_out_set_lamp(out, lamp, level[lamp]);
+}
+
 void sbc_profile_defaults(SBC_PROFILE *f)
 {
     static const SBC_STEP steps[] = {

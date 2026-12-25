@@ -33,6 +33,9 @@ R, N, 1-5, 47-62 tuner 0-15.
 | 1 | Hold: 0 gives the lights back to the driver, 1-254 keeps them for that many tenths of a second, 255 keeps them until released |
 | 2-21 | Lamp nibbles, exactly as bytes 2-21 of the [USB output report](PROTOCOL.md) |
 
+All levels together are [kept to 138](LIGHTS.md#never-too-much-light-at-once), whichever report they
+come from. The status report has the levels after that.
+
 Prefer a hold of a second or so, refreshed while your program runs: if it
 crashes, the panel then goes back to normal by itself.
 

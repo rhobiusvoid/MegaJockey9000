@@ -83,6 +83,9 @@ int main(int argc, char **argv)
                 sbc_guest_tick(g);
                 sbc_out_init(out); sbc_out_auto(out, s, p, f, set); sbc_guest_lamps(g, f, out);
                 sbc_combo_feed(combo, set->combo, s->buttons); sbc_combo_lamps(combo, set->combo, out);
+                sbc_out_limit(out);
+                for (k = SBC_LAMP_FIRST, n = 0; k <= SBC_LAMP_LAST; k++) n += out[k / 2] >> (4 * (k % 2)) & 15;
+                if (n > SBC_LAMP_BUDGET) { printf("the lamps draw too much\n"); return 1; }
                 if (sbc_hid_descriptor(d, sbc_map_devices(c)) > SBC_HID_DESCRIPTOR_MAX) { printf("the descriptor is too long\n"); return 1; }
             }
         }

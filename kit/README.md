@@ -31,6 +31,8 @@ mjctl play alarm 2
 **Shows** are `title`, `flicker`, `radar`, `alarm`, `ammo` (three lamps only) and `own`,
 which the user makes in Mega Jockey Panel.
 
+With more than nine lamps at full brightness, the driver dims all of them to protect the controller.
+
 For a state that lasts, such as landing gear, send it again every second with a hold of
 two. Then it ends by itself when your program does.
 

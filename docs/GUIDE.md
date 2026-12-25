@@ -98,6 +98,9 @@ lights that show the aiming lever have one of their own, on the Lights page.
 
 **A light flickers.** At brightness 1 the controller itself does that. From 2 up it is steady.
 
+**Lights get dimmer when many are on.** That protects the controller. Too much light at once can burn out
+its chips, and there are no spare parts. Up to nine lights stay at full brightness.
+
 **The game sees a joystick and an Xbox controller.** Tick *Hide the joystick* on the Controls
 page.
 

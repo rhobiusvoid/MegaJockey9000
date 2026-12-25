@@ -624,6 +624,7 @@ static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo, int tick)
                 /* The same blinking as in the other mode. */
                 sbc_out_init(lamps);
                 sbc_combo_lamps(w, combo, lamps);
+                sbc_out_limit(lamps);
                 if (out && memcmp(lamps, sent, sizeof(lamps)) != 0 && WinUsb_WritePipe(usb, out, lamps, sizeof(lamps), &wrote, NULL)) memcpy(sent, lamps, sizeof(sent));
             }
             sbc_out_init(lamps);

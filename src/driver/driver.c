@@ -137,6 +137,7 @@ static void LampsCompute(DEVICE_CONTEXT *c)
     else if (c->HaveState) sbc_out_auto(c->LampsWanted, &c->State, &c->Panel, &c->Profile, &c->Settings);
     sbc_guest_lamps(&c->Guest, &c->Profile, c->LampsWanted);
     sbc_combo_lamps(&c->Combo, c->Settings.combo, c->LampsWanted);
+    sbc_out_limit(c->LampsWanted); /* last: whoever wants the lamps, they must not draw too much */
 }
 
 /* ---- The gamepad as a device of its own --------------------------------- */
