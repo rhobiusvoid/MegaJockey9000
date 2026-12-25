@@ -3,7 +3,9 @@
   driver it had before, if that is still installed.
 #>
 #Requires -RunAsAdministrator
-param([switch]$Quiet)
+param(
+    [switch]$Quiet,    # a newer version comes right after this
+    [switch]$Settings) # the settings go too
 $ErrorActionPreference = 'Stop'
 $dest = Join-Path $env:ProgramFiles 'MegaJockey9000'
 $subject = 'CN=Mega Jockey 9000 local driver signing'
@@ -41,4 +43,15 @@ Remove-Item -Recurse -ErrorAction SilentlyContinue `
     'HKLM:\SYSTEM\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_0A7B&PID_D000'
 Remove-Item -ErrorAction SilentlyContinue "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Mega Jockey Panel.lnk"
 if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-if (-not $Quiet) { Write-Host 'Mega Jockey 9000 driver removed.' }
+Remove-Item -Recurse -ErrorAction SilentlyContinue 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MegaJockey9000'
+if (-not $Quiet) {
+    Remove-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Mega Jockey Panel'
+    if ($Settings) {
+        Remove-Item -Recurse -ErrorAction SilentlyContinue 'HKLM:\SOFTWARE\MegaJockey9000', "$env:APPDATA\Mega Jockey Panel"
+        # and what each USB port has of its own
+        Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_0A7B&PID_D000' -ErrorAction SilentlyContinue | ForEach-Object {
+            Remove-Item -Recurse -ErrorAction SilentlyContinue "$($_.PSPath)\Device Parameters\mj9000"
+        }
+    }
+    Write-Host 'Mega Jockey 9000 driver removed.'
+}

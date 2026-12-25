@@ -67,7 +67,7 @@ $net = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc = '/nologo', '/optimize+', '/warnaserror+', '/platform:x64', "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll',
     '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll', '/r:System.Management.dll', '/r:System.ServiceProcess.dll', '/r:System.Printing.dll', '/r:ReachFramework.dll', '/r:UIAutomationTypes.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
     "/res:$root\src\panel\MainWindow.xaml,MainWindow.xaml", "/res:$root\src\panel\app.ico,app.ico"
-$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne' | ForEach-Object { "$root\src\panel\$_.cs" }
+$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne', 'Say' | ForEach-Object { "$root\src\panel\$_.cs" }
 Invoke-Tool "$net\csc.exe" ($csc + '/target:exe', "/out:$obj\test_panel.exe", '/main:MegaJockey.PanelTests' + $panel + "$root\tests\PanelTests.cs")
 Invoke-Tool "$obj\test_panel.exe" @()
 "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyTitle(`"Mega Jockey Panel`")]" | Out-File -Encoding utf8 "$obj\version.cs"
@@ -94,3 +94,13 @@ Copy-Item "$root\src\install\*.ps1", "$root\LICENSE" $pkg
 New-Item -ItemType Directory "$pkg\kit" | Out-Null
 Copy-Item "$root\kit\*" $pkg\kit -Include *.py, *.h, *.c, *.md
 Write-Host "Package ready: $pkg"
+
+# --- One file ---------------------------------------------------------------
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Remove-Item "$obj\package.zip" -ErrorAction SilentlyContinue
+[IO.Compression.ZipFile]::CreateFromDirectory($pkg, "$obj\package.zip")
+$out = New-Item -ItemType Directory -Force "$root\release"
+(Get-Content "$obj\version.cs" -Raw) -replace 'Mega Jockey Panel', 'Mega Jockey 9000 setup' | Out-File -Encoding utf8 "$obj\setup_version.cs"
+Invoke-Tool "$net\csc.exe" ($csc + '/target:winexe', '/r:System.IO.Compression.dll', "/res:$obj\package.zip,package.zip", "/win32icon:$root\src\panel\app.ico", "/win32manifest:$root\src\setup\setup.manifest",
+    "/out:$out\MegaJockey9000-Setup-$Version.exe", "$root\src\setup\Setup.cs", "$root\src\panel\Say.cs", "$obj\setup_version.cs")
+Write-Host "Setup ready: $out\MegaJockey9000-Setup-$Version.exe"
