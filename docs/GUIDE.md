@@ -70,6 +70,13 @@ They need the controller to themselves. Choose **Use with Steelbound / xemu** at
 panel, or hold Eject, Cockpit Hatch, Ignition and Start for 1.5 seconds. To go back, close them
 and do the same again.
 
+In Steelbound, turn on **Original controller (USB)** on its Controls page. It may ask you to
+install WinUSB with Zadig. **You do not need to**: that would replace this driver. If it cannot
+find the controller, hold the four buttons.
+
+Your calibration and dead zones here do not count there. Steelbound has its own, under *Test &
+calibrate*. Keep your feet off the pedals while the game starts.
+
 ## Questions
 
 **Does it change the controller?** No. Nothing is written to it, and it works on an original

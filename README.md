@@ -184,6 +184,7 @@ On one controller, on Windows 10 22H2 with test signing off:
   with lever travel simulated through the calibration
 - Lights from Python, C and the command line, and the Elite Dangerous example with a
   made-up game status
+- Steelbound 0.10.1: found the controller without Zadig, and a mission played with it
 - Moving the controller to a USB port it was never on: it works at once, with all its settings
 - Setup: installing, updating over a running panel, and removing it from Windows' list of apps
 - Random and damaged reports by the hundred thousand, with memory guarded against overruns
@@ -192,7 +193,7 @@ On one controller, on Windows 10 22H2 with test signing off:
 
 Not tested: the Japanese texts by somebody who speaks it, Windows 11, Secure Boot turned on (the design should not depend on
 it), sleep and resume, more than one game, the Elite Dangerous
-example with the game itself, and Steelbound or xemu themselves in raw mode.
+example with the game itself, and xemu itself in raw mode.
 
 ## Building
 
