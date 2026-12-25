@@ -44,7 +44,7 @@ namespace MegaJockey
                 var s = spots[row] = new Spot();
                 bool tuner = row >= Controls.FirstTuner && row < AxisRow;
                 s.Mark = new TextBlock { Text = tuner ? (row - Controls.FirstTuner).ToString() : "", FontSize = tuner ? 11 : 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                s.Box = Put(c, new Border { Width = w - 2, Height = h - 2, CornerRadius = new CornerRadius(round ? 40 : 5), BorderThickness = new Thickness(1), Child = s.Mark, ToolTip = RowName(row) }, x + 1, y + 1);
+                s.Box = Put(c, new Border { Width = w - 2, Height = h - 2, CornerRadius = new CornerRadius(round ? 40 : 5), BorderThickness = new Thickness(1), Child = s.Mark, ToolTip = Say.T(RowName(row)) }, x + 1, y + 1);
                 return name;
             });
 
@@ -62,8 +62,8 @@ namespace MegaJockey
                     Window.Dispatcher.BeginInvoke(new Action(() =>
                     {
                         b.IsEnabled = true;
-                        try { Clipboard.SetText(text); Get<TextBlock>("ReportNote").Text = "Copied. Paste it where you describe the problem."; }
-                        catch (COMException) { Get<TextBlock>("ReportNote").Text = "Another program is using the clipboard. Try again."; }
+                        try { Clipboard.SetText(text); Get<TextBlock>("ReportNote").Text = Say.T("Copied. Paste it where you describe the problem."); }
+                        catch (COMException) { Get<TextBlock>("ReportNote").Text = Say.T("Another program is using the clipboard. Try again."); }
                     }));
                 }) { IsBackground = true }.Start();
             };
@@ -81,12 +81,12 @@ namespace MegaJockey
                 b.Dead = Put(c, new Rectangle { Height = 12, Fill = Dim }, 0, 0);
                 b.Rest = new Line { Y2 = 12, Stroke = Wire, StrokeThickness = 1 }; c.Children.Add(b.Rest);
                 b.Now = Put(c, new Rectangle { Width = 3, Height = 12, Fill = Bright }, 0, 0);
-                AutomationProperties.SetName(c, Controls.AxisNames[i]);
+                AutomationProperties.SetName(c, Say.T(Controls.AxisNames[i]));
                 Grid.SetRow(b.Name, i); Grid.SetRow(c, i); Grid.SetColumn(c, 1);
                 grid.Children.Add(b.Name); grid.Children.Add(c);
             }
             var axis = Get<ComboBox>("DeadAxis");
-            foreach (var n in Controls.AxisNames) axis.Items.Add(n);
+            foreach (var n in Controls.AxisNames) axis.Items.Add(Say.T(n));
             axis.SelectedIndex = 2;
             axis.SelectionChanged += (o, e) => { if (!filling) Refresh(); };
             var dead = Get<Slider>("DeadZone");
@@ -172,13 +172,13 @@ namespace MegaJockey
                 if (r < Controls.FirstTuner || r >= AxisRow) p.Mark.Text = done ? "✓" : "";
             }
             var left = Enumerable.Range(0, spots.Length).Where(r => !Works(r)).ToList();
-            Get<TextBlock>("TestProgress").Text = left.Count == 0 ? "Every control works." : TestSummary() + ".";
-            Get<TextBlock>("TestLeft").Text = left.Count == 0 ? "" : left.Count > 12 ? "Press every button, flip every switch both ways, go through all gears and tuner positions, and move the levers and pedals to their ends."
-                : "Still to do: " + string.Join(", ", left.Select(RowName)) + ".";
+            Get<TextBlock>("TestProgress").Text = Say.T(left.Count == 0 ? "Every control works." : TestSummary() + ".");
+            Get<TextBlock>("TestLeft").Text = Say.T(left.Count == 0 ? "" : left.Count > 12 ? "Press every button, flip every switch both ways, go through all gears and tuner positions, and move the levers and pedals to their ends."
+                : "Still to do: " + string.Join(", ", left.Select(RowName)) + ".");
             for (int i = 0; i < bars.Length; i++)
             {
                 Canvas.SetLeft(bars[i].Now, s.Raw[i] / 65535.0 * (BarWidth - 3));
-                string name = (tracker != null && tracker.Done(i) ? "✓ " : "") + Controls.AxisNames[i];
+                string name = (tracker != null && tracker.Done(i) ? "✓ " : "") + Say.T(Controls.AxisNames[i]);
                 if (bars[i].Name.Text != name) { bars[i].Name.Text = name; bars[i].Name.Foreground = name[0] == '✓' ? Green : (Brush)Window.Foreground; }
             }
             if (tracker != null) ShowCalibrateButton();
@@ -188,7 +188,7 @@ namespace MegaJockey
         {
             int done = tracker == null ? 0 : Enumerable.Range(0, Controls.AxisCount).Count(tracker.Done);
             var b = Get<Button>("Calibrate");
-            b.Content = tracker == null ? "Calibrate…" : done == Controls.AxisCount ? "Finish" : "Finish (" + done + " of " + Controls.AxisCount + ")";
+            b.Content = Say.T(tracker == null ? "Calibrate…" : done == Controls.AxisCount ? "Finish" : "Finish (" + done + " of " + Controls.AxisCount + ")");
             b.IsEnabled = state == LinkState.Ready && (tracker == null || done > 0);
         }
 
@@ -196,15 +196,15 @@ namespace MegaJockey
         void RefreshTest()
         {
             if (state != LinkState.Ready) tracker = null;
-            Get<TextBlock>("CalibrateNote").Text = tracker == null ? "Teaches the driver how far your levers and pedals really go. Worn ones often stop short."
-                : "Move each one to its ends and let go, in any order. The aiming lever stays where you leave it. Each is ticked off when it has been measured.";
+            Get<TextBlock>("CalibrateNote").Text = Say.T(tracker == null ? "Teaches the driver how far your levers and pedals really go. Worn ones often stop short."
+                : "Move each one to its ends and let go, in any order. The aiming lever stays where you leave it. Each is ticked off when it has been measured.");
             ShowCalibrateButton();
             var reset = Get<Button>("CalibrateDefault");
-            reset.Content = tracker == null ? "Use the default" : "Cancel";
+            reset.Content = Say.T(tracker == null ? "Use the default" : "Cancel");
             reset.IsEnabled = state == LinkState.Ready && (tracker != null || !cal.Same(new Calibration()));
             int axis = Get<ComboBox>("DeadAxis").SelectedIndex;
             Get<Slider>("DeadZone").Value = cal.DeadPercent(axis);
-            Get<TextBlock>("DeadText").Text = cal.DeadPercent(axis) + "%";
+            Get<TextBlock>("DeadText").Text = Say.T(cal.DeadPercent(axis) + "%");
             Get<Slider>("DeadZone").IsEnabled = Get<ComboBox>("DeadAxis").IsEnabled = state == LinkState.Ready && tracker == null;
             Get<Button>("AllLights").IsEnabled = state == LinkState.Ready;
             for (int i = 0; i < bars.Length; i++)

@@ -331,7 +331,7 @@ namespace MegaJockey
 
         void AddSlot(Canvas c, int s, UIElement content, double x, double y, double w, double h, string style)
         {
-            var b = new ToggleButton { Width = w, Height = h, Content = content, Style = (Style)Window.Resources[style], ToolTip = SlotName(s) };
+            var b = new ToggleButton { Width = w, Height = h, Content = content, Style = (Style)Window.Resources[style], ToolTip = Say.T(SlotName(s)) };
             b.Click += (o, e) => { SelectRows(SlotRows(s)); slot = s; Refresh(); };
             slotButtons[s].Add(b);
             Put(c, b, x, y);
@@ -468,8 +468,8 @@ namespace MegaJockey
             {
                 bool mega = Get<RadioButton>("MegaView").IsChecked == true, xbox = Get<RadioButton>("XboxView").IsChecked == true;
                 Show(Get<Border>("MegaBox"), mega); Show(Get<Border>("XboxBox"), xbox); Show(Get<ListBox>("ControlList"), !mega && !xbox);
-                Get<TextBlock>("ViewNote").Text = xbox ? "Click a part to see or choose which Mega Jockey control sends it."
-                    : mega ? "Each box shows what the control sends; a plain number is a joystick button. A red cross sends nothing, green is on right now. Ctrl+click to pick several." : "Click a heading to select its group. Ctrl+click to pick several.";
+                Get<TextBlock>("ViewNote").Text = Say.T(xbox ? "Click a part to see or choose which Mega Jockey control sends it."
+                    : mega ? "Each box shows what the control sends; a plain number is a joystick button. A red cross sends nothing, green is on right now. Ctrl+click to pick several." : "Click a heading to select its group. Ctrl+click to pick several.");
             };
             foreach (var n in new[] { "MegaView", "XboxView", "ListView" }) Get<RadioButton>(n).Checked += (o, e) => { view(); slot = -1; Refresh(); };
             view();
@@ -506,8 +506,8 @@ namespace MegaJockey
                 p.Sends.Opacity = same ? 0.45 : 1; // as in the first set
                 if (r >= Controls.FirstTuner && r < AxisRow) p.Sends.Foreground = none ? Off : Ink;
                 p.Cross.Visibility = none ? Visibility.Visible : Visibility.Hidden;
-                p.Button.ToolTip = RowName(r) + (none && !Switches(r) ? ": sends nothing" : ": " + sendsText[r].Text);
-                AutomationProperties.SetName(p.Button, (string)p.Button.ToolTip);
+                p.Button.ToolTip = Say.T(RowName(r)) + ": " + (none && !Switches(r) ? Say.T("sends nothing") : sendsText[r].Text);
+                AutomationProperties.SetName(p.Button, Say.T((string)p.Button.ToolTip));
             }
             for (int s = 0; s < Slots; s++)
             {
@@ -515,10 +515,10 @@ namespace MegaJockey
                 foreach (var b in slotButtons[s])
                 {
                     b.IsChecked = slot == s || from.Any(r => items[r].IsSelected);
-                    AutomationProperties.SetName(b, SlotName(s) + (from.Count == 0 ? ": not used" : ": " + string.Join(", ", from.Select(RowName))));
+                    AutomationProperties.SetName(b, Say.T(SlotName(s) + (from.Count == 0 ? ": not used" : ": " + string.Join(", ", from.Select(RowName)))));
                 }
                 if (slotShape[s] != null) slotShape[s].Stroke = slot == s || from.Any(q => items[q].IsSelected) ? Picking : null;
-                slotText[s].Text = from.Count == 0 ? "not used" : string.Join(", ", from.Select(RowName));
+                slotText[s].Text = Say.T(from.Count == 0 ? "not used" : string.Join(", ", from.Select(RowName)));
                 slotText[s].Foreground = from.Count == 0 ? Edge : SendsColor;
                 slotText[s].Opacity = 1;
             }
@@ -526,10 +526,10 @@ namespace MegaJockey
             if (slot < 0) return;
             var add = Get<ComboBox>("AddControl");
             var have = SlotRows(slot);
-            Get<TextBlock>("AddLabel").Text = have.Count == 0 ? "Send it with" : "Send it with one more control";
+            Get<TextBlock>("AddLabel").Text = Say.T(have.Count == 0 ? "Send it with" : "Send it with one more control");
             add.Items.Clear();
             for (int r = items.Length - 1; r >= 0; r--)
-                if (!have.Contains(r) && (r < AxisRow ? slot < FirstStick : SlotAxis(slot) >= 0)) add.Items.Insert(r < AxisRow ? 0 : add.Items.Count, new ComboBoxItem { Content = RowName(r), Tag = r });
+                if (!have.Contains(r) && (r < AxisRow ? slot < FirstStick : SlotAxis(slot) >= 0)) add.Items.Insert(r < AxisRow ? 0 : add.Items.Count, new ComboBoxItem { Content = Say.T(RowName(r)), Tag = r });
         }
 
         static void Light(ToggleButton b, bool on) { if ((b.Tag != null) != on) b.Tag = on ? "on" : null; }
@@ -594,10 +594,10 @@ namespace MegaJockey
             refresh.Add(() =>
             {
                 Get<CheckBox>("Combo").IsChecked = live.Combo;
-                Get<TextBlock>("ComboText").Text = string.Join(" + ", Enumerable.Range(0, Controls.FirstSwitch).Where(i => (live.ComboButtons >> i & 1) != 0).Select(i => Controls.Names[i]));
+                Get<TextBlock>("ComboText").Text = Say.T(string.Join(" + ", Enumerable.Range(0, Controls.FirstSwitch).Where(i => (live.ComboButtons >> i & 1) != 0).Select(i => Controls.Names[i])));
                 Get<TextBlock>("ComboText").Opacity = live.Combo ? 1 : 0.5;
-                Get<TextBlock>("ComboNote").Text = choosing ? "Hold the buttons you want together on the controller, then let go. At least two." : "Hold for 1.5 seconds. Their lights blink while you do.";
-                Get<Button>("ComboChoose").Content = choosing ? "Cancel" : "Choose…";
+                Get<TextBlock>("ComboNote").Text = Say.T(choosing ? "Hold the buttons you want together on the controller, then let go. At least two." : "Hold for 1.5 seconds. Their lights blink while you do.");
+                Get<Button>("ComboChoose").Content = Say.T(choosing ? "Cancel" : "Choose…");
                 Get<Button>("ComboChoose").IsEnabled = live.Combo && state == LinkState.Ready;
                 Get<Button>("ComboDefault").IsEnabled = live.Combo && live.ComboButtons != Lights.DefaultCombo;
             });

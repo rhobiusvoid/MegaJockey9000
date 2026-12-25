@@ -741,7 +741,8 @@
         <TextBlock Text="Look" Style="{StaticResource Head}" FontSize="18" Margin="0,28,0,0"/>
         <Grid Margin="0,10,0,0" Width="560" HorizontalAlignment="Left">
           <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="38"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="38"/><RowDefinition Height="38"/></Grid.RowDefinitions>
+          <TextBlock Text="Language" Grid.Row="2" VerticalAlignment="Center"/><ComboBox x:Name="Language" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Language"/>
           <TextBlock Text="Text size" VerticalAlignment="Center"/><ComboBox x:Name="TextSize" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Text size"/>
           <TextBlock Text="Color of the buttons" Grid.Row="1" VerticalAlignment="Center"/><ComboBox x:Name="Glow" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Color of the buttons"/>
         </Grid>
@@ -772,7 +773,7 @@
         <DockPanel Margin="0,0,8,10">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <TextBlock Text="Play again when I press" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox x:Name="RestartWith" Width="170" Margin="0,0,8,0" AutomationProperties.Name="Button that replays the start-up"/>
+            <ComboBox x:Name="RestartWith" Width="130" Margin="0,0,8,0" AutomationProperties.Name="Button that replays the start-up"/>
             <Button x:Name="AddStep" Content="Add step" Margin="0,0,8,0"/>
             <Button x:Name="Play" Content="Play now"/>
           </StackPanel>

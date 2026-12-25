@@ -248,6 +248,7 @@ namespace MegaJockey
         [STAThread]
         static int Main(string[] args)
         {
+            Say.Use("");
             bool remove = args.Contains("--uninstall"), quiet = args.Contains("--quiet");
             if (string.Equals(Path.GetDirectoryName(Me), Home, StringComparison.OrdinalIgnoreCase)) // the installed one only removes
             {

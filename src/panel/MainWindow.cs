@@ -59,6 +59,7 @@ namespace MegaJockey
             Select(new[] { FirstLamp });
             Refresh();
             ShowStatus(new Status());
+            Say.Translate(Window);
         }
 
         /// <summary>Turning the wheel over a closed list would change it unnoticed. It scrolls the page instead.</summary>
@@ -98,8 +99,8 @@ namespace MegaJockey
 
         void AddLamp(int lamp, string name, double x, double y, double width, double height)
         {
-            var b = new ToggleButton { Width = width, Height = height, Style = (Style)Window.Resources["Lamp"], ToolTip = name, Background = new SolidColorBrush(Unlit) };
-            AutomationProperties.SetName(b, name);
+            var b = new ToggleButton { Width = width, Height = height, Style = (Style)Window.Resources["Lamp"], ToolTip = Say.T(name), Background = new SolidColorBrush(Unlit) };
+            AutomationProperties.SetName(b, Say.T(name));
             b.Click += (o, e) =>
             {
                 bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
@@ -157,7 +158,7 @@ namespace MegaJockey
         void Choice(string name, IList<string> items, Func<int> get, Action<int> set)
         {
             var c = Get<ComboBox>(name);
-            foreach (var i in items) c.Items.Add(i);
+            foreach (var i in items) c.Items.Add(Say.T(i));
             refresh.Add(() => c.SelectedIndex = get());
             c.SelectionChanged += (o, e) => { if (!filling && c.SelectedIndex >= 0) { set(c.SelectedIndex); Changed(); } };
         }
@@ -179,16 +180,16 @@ namespace MegaJockey
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
             }
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
-            var name = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = Say.T(label), VerticalAlignment = VerticalAlignment.Center };
             var slider = new Slider { Maximum = max, IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1, LargeChange = 3, VerticalAlignment = VerticalAlignment.Center };
             var value = new TextBlock { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-            AutomationProperties.SetName(slider, label);
+            AutomationProperties.SetName(slider, Say.T(label));
             foreach (var pair in new[] { Tuple.Create((UIElement)name, 0), Tuple.Create((UIElement)slider, 1), Tuple.Create((UIElement)value, 2) })
             {
                 Grid.SetRow(pair.Item1, row); Grid.SetColumn(pair.Item1, pair.Item2);
                 grid.Children.Add(pair.Item1);
             }
-            refresh.Add(() => { slider.Value = get(); value.Text = text(get()); });
+            refresh.Add(() => { slider.Value = get(); value.Text = Say.T(text(get())); });
             slider.ValueChanged += (o, e) => { if (!filling) { set((int)slider.Value); Changed(); } };
         }
 
@@ -264,9 +265,9 @@ namespace MegaJockey
             {
                 Get<StackPanel>("AimBox").Visibility = live.FollowsAim ? Visibility.Visible : Visibility.Collapsed;
                 start.Value = live.AimStart; bend.Value = live.AimBend; dead.Value = live.AimDead;
-                Get<TextBlock>("AimDeadText").Text = live.AimDead + "%";
-                Get<TextBlock>("AimStartText").Text = live.AimStart.ToString();
-                Get<TextBlock>("AimBendText").Text = BendText(live.AimBend);
+                Get<TextBlock>("AimDeadText").Text = Say.T(live.AimDead + "%");
+                Get<TextBlock>("AimStartText").Text = Say.T(live.AimStart.ToString());
+                Get<TextBlock>("AimBendText").Text = Say.T(BendText(live.AimBend));
                 aimLine.Points = new PointCollection(Enumerable.Range(0, 73).Select(i => new Point(i / 72.0 * g.Width, g.Height - 2 - (g.Height - 6) * live.AimLevel(Math.Max(0.0001, i / 72.0)) / 15)));
             });
         }
@@ -398,12 +399,12 @@ namespace MegaJockey
             for (int i = 0; i < live.Steps.Count; i++)
             {
                 var text = new StackPanel();
-                text.Children.Add(new TextBlock { Text = i + 1 + "  " + StepNames[(int)live.Steps[i].Type], FontWeight = FontWeights.SemiBold, FontSize = 12 });
-                text.Children.Add(new TextBlock { Text = Describe(live.Steps[i]), FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xA8, 0xB3)), TextWrapping = TextWrapping.Wrap });
+                text.Children.Add(new TextBlock { Text = i + 1 + "  " + Say.T(StepNames[(int)live.Steps[i].Type]), FontWeight = FontWeights.SemiBold, FontSize = 12 });
+                text.Children.Add(new TextBlock { Text = Say.T(Describe(live.Steps[i])), FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xA8, 0xB3)), TextWrapping = TextWrapping.Wrap });
                 var item = (ListBoxItem)list.Items[i];
                 item.Content = text;
                 item.Tag = i == playing ? "playing" : null;
-                AutomationProperties.SetName(item, "Step " + (i + 1) + ", " + StepNames[(int)live.Steps[i].Type] + ", " + Describe(live.Steps[i]));
+                AutomationProperties.SetName(item, Say.T("Step " + (i + 1) + ", " + StepNames[(int)live.Steps[i].Type] + ", " + Describe(live.Steps[i])));
             }
             list.SelectedIndex = select < live.Steps.Count ? select : -1;
             Get<TextBlock>("NoSteps").Visibility = live.Steps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -420,15 +421,15 @@ namespace MegaJockey
             {
                 int i = Get<ListBox>("Steps").SelectedIndex;
                 var arg = Get<ComboBox>("StepArg");
-                Get<TextBlock>("StepTitle").Text = "Step " + (i + 1) + " of " + live.Steps.Count;
+                Get<TextBlock>("StepTitle").Text = Say.T("Step " + (i + 1) + " of " + live.Steps.Count);
                 Get<StackPanel>("StepArgBox").Visibility = step.Type == StepType.Press || step.Type == StepType.Sweep || step.Type == StepType.Wave ? Visibility.Visible : Visibility.Collapsed;
-                Get<TextBlock>("StepArgLabel").Text = step.Type == StepType.Press ? "Button that pulses until pressed" : step.Type == StepType.Wave ? "Which one" : "Order";
-                AutomationProperties.SetName(arg, Get<TextBlock>("StepArgLabel").Text);
+                Get<TextBlock>("StepArgLabel").Text = Say.T(step.Type == StepType.Press ? "Button that pulses until pressed" : step.Type == StepType.Wave ? "Which one" : "Order");
+                AutomationProperties.SetName(arg, Say.T(Get<TextBlock>("StepArgLabel").Text));
                 arg.Items.Clear();
-                foreach (var n in step.Type == StepType.Press ? Lights.ButtonNames : step.Type == StepType.Wave ? ShowNames : SweepNames) arg.Items.Add(n);
+                foreach (var n in step.Type == StepType.Press ? Lights.ButtonNames : step.Type == StepType.Wave ? ShowNames : SweepNames) arg.Items.Add(Say.T(n));
                 arg.SelectedIndex = step.Arg < arg.Items.Count ? step.Arg : -1;
-                Get<TextBlock>("StepTimeLabel").Text = step.Type == StepType.Press ? "Waits" : "Takes";
-                Get<TextBlock>("StepTimeText").Text = StepTimeText(step);
+                Get<TextBlock>("StepTimeLabel").Text = Say.T(step.Type == StepType.Press ? "Waits" : "Takes");
+                Get<TextBlock>("StepTimeText").Text = Say.T(StepTimeText(step));
                 var time = Get<Slider>("StepTime");
                 time.Minimum = Lights.MinTime(step.Type);
                 time.Maximum = Math.Max(StepMax[(int)step.Type], step.Time);
@@ -439,13 +440,13 @@ namespace MegaJockey
             }
             var picked = Selected().ToList();
             var b = SelectedButtons();
-            Get<TextBlock>("ButtonTitle").Text = picked.Count == 1 ? (string)lamps[picked[0]].ToolTip : picked.Count + " lights";
-            Get<TextBlock>("ButtonNote").Text = b.Count == 0 ? "Gear lights follow the lever. Set their brightness below." : "Ctrl+click the panel to pick several.";
+            Get<TextBlock>("ButtonTitle").Text = Say.T(picked.Count == 1 ? (string)lamps[picked[0]].ToolTip : picked.Count + " lights");
+            Get<TextBlock>("ButtonNote").Text = Say.T(b.Count == 0 ? "Gear lights follow the lever. Set their brightness below." : "Ctrl+click the panel to pick several.");
             Get<StackPanel>("ButtonFields").Visibility = b.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (b.Count == 0) return;
             int first = live.Buttons[b[0]].Brightness;
             Get<Slider>("Brightness").Value = b.Max(i => live.Buttons[i].Brightness);
-            Get<TextBlock>("BrightnessText").Text = b.Any(i => live.Buttons[i].Brightness != first) ? "mixed" : first == 0 ? "off" : first.ToString();
+            Get<TextBlock>("BrightnessText").Text = Say.T(b.Any(i => live.Buttons[i].Brightness != first) ? "mixed" : first == 0 ? "off" : first.ToString());
             Get<TextBlock>("ButtonFlicker").Visibility = b.Any(live.Flickers) ? Visibility.Visible : Visibility.Collapsed;
             Get<Button>("Find").IsEnabled = state == LinkState.Ready;
         }
@@ -458,7 +459,7 @@ namespace MegaJockey
             refresh.Add(() =>
             {
                 var names = OnControls ? Controls.PresetNames : OnShow ? ShowPresets : Lights.PresetNames;
-                Get<TextBlock>("PresetLabel").Text = OnControls ? "Controls presets" : OnShow ? "Light show presets" : "Lights presets";
+                Get<TextBlock>("PresetLabel").Text = Say.T(OnControls ? "Controls presets" : OnShow ? "Light show presets" : "Lights presets");
                 Fill(presets, names);
                 presets.SelectedIndex = OnShow ? Array.FindIndex(names, n => SameFrames(ShowPreset(n), live.Frames)) : OnControls ? Array.FindIndex(names, n => Controls.Preset(n).Same(controls)) : Array.FindIndex(names, n => SameLook(Lights.Preset(n), live));
             });
@@ -536,12 +537,12 @@ namespace MegaJockey
             for (int i = 0; i < answers.Length; i++)
             {
                 int n = i;
-                var b = new Button { Content = answers[i], MinWidth = 80, Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0), IsDefault = i == 0, IsCancel = i == answers.Length - 1 };
+                var b = new Button { Content = Say.T(answers[i]), MinWidth = 80, Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0), IsDefault = i == 0, IsCancel = i == answers.Length - 1 };
                 b.Click += (o, e) => { chosen(n); box.Close(); };
                 row.Children.Add(b);
             }
             var all = new StackPanel { Margin = new Thickness(20) };
-            all.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+            all.Children.Add(new TextBlock { Text = Say.T(text), TextWrapping = TextWrapping.Wrap });
             all.Children.Add(row);
             box.Content = all;
             Darken(box);
@@ -581,7 +582,7 @@ namespace MegaJockey
             {
                 using (var service = new ServiceController("MegaJockeySwitch")) service.ExecuteCommand(native ? 129 : 128);
                 Get<Button>("Switch").IsEnabled = false; // until the controller is back
-                Get<TextBlock>("Connection").Text = "Switching…";
+                Get<TextBlock>("Connection").Text = Say.T("Switching…");
                 return;
             }
             catch (InvalidOperationException) { }
@@ -624,19 +625,19 @@ namespace MegaJockey
                 if (live.Pressed == 1 || live.IdleLevel == 1 || live.Gear == 1) notes.Add("Lights flicker at brightness 1. From 2 up they are steady.");
                 if (live.Gear == 0) notes.Add("The gear lights are off.");
             }
-            Get<TextBlock>("AllNote").Text = string.Join(" ", notes);
+            Get<TextBlock>("AllNote").Text = Say.T(string.Join(" ", notes));
             Get<TextBlock>("AllNote").Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             RefreshControls();
             RefreshControlsBar(ready, remap);
             Get<Button>("Revert").IsEnabled = changed;
             Get<Button>("SaveController").IsEnabled = changed && ready;
-            Get<TextBlock>("Message").Text = !ready ? "You can edit and save files without the controller."
+            Get<TextBlock>("Message").Text = Say.T(!ready ? "You can edit and save files without the controller."
                 : OnTest ? !cal.Same(savedCal) ? "Trying the new calibration. Save it to keep it after unplugging." : "What you press here still reaches Windows and running games."
                 : OnSettings || OnGames ? changed ? "You have changes that are not saved yet." : ""
                 : OnShow ? state == LinkState.Ready && live.Frames.Count > 0 ? "The controller shows the picture you are editing." : ""
                 : OnControls ? editing != null ? "Choose Done above to keep these for " + editing.Title + "." : remap ? "Save to use these controls. The controller may restart for a moment." : !cal.Same(savedCal) ? "Trying the new dead zone. Save to keep it." : needsRestart ? "Unplug the controller and plug it in again to finish." : "These controls are in use."
                 : live.Mode != Mode.Effects ? "Start-up, idle and per-button settings only show with Full effects."
-                : changed ? "Showing your changes. Save them to keep them after unplugging." : "Saved on this PC. Nothing is stored in the controller itself.";
+                : changed ? "Showing your changes. Save them to keep them after unplugging." : "Saved on this PC. Nothing is stored in the controller itself.");
             filling = false;
         }
 
@@ -656,7 +657,7 @@ namespace MegaJockey
             Refresh();
         }
 
-        public void ShowFailure(string text) { Get<TextBlock>("Message").Text = text; }
+        public void ShowFailure(string text) { Get<TextBlock>("Message").Text = Say.T(text); }
 
         bool separatePad;
         public void ShowStatus(Status s)
@@ -673,10 +674,10 @@ namespace MegaJockey
                     case LinkState.RawMode: text = "Ready for Steelbound / xemu"; color = "#F0B45A"; break;
                     case LinkState.OldDriver: text = "The installed driver is too old for this program. Run the newest setup file."; color = "#F0B45A"; break;
                 }
-                Get<TextBlock>("Connection").Text = text;
+                Get<TextBlock>("Connection").Text = Say.T(text);
                 Get<Ellipse>("Dot").Fill = (Brush)new BrushConverter().ConvertFromString(color);
                 var sw = Get<Button>("Switch");
-                sw.Content = state == LinkState.RawMode ? "Back to games" : "Use with Steelbound / xemu";
+                sw.Content = Say.T(state == LinkState.RawMode ? "Back to games" : "Use with Steelbound / xemu");
                 sw.Visibility = state == LinkState.RawMode || state == LinkState.Ready ? Visibility.Visible : Visibility.Collapsed;
                 sw.IsEnabled = true;
                 FitTopBar();
@@ -713,6 +714,7 @@ namespace MegaJockey
             {
                 if (one == null) return;
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Say.Use(GameSettings.Load(GameSettings.File).Language);
                 var main = new MainWindow();
                 main.Window.Width = Math.Min(1480, SystemParameters.WorkArea.Width * 0.95);
                 main.Window.Height = Math.Min(900, SystemParameters.WorkArea.Height * 0.95);

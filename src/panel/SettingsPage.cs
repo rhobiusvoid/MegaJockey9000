@@ -61,6 +61,7 @@ namespace MegaJockey
     partial class MainWindow
     {
         public const string Project = "https://github.com/rhobiusvoid/MegaJockey9000";
+        static readonly string[] Languages = { "", "en", "ja" };
         static readonly int[] TextSizes = { 100, 115, 130, 150 };
         bool OnSettings { get { return Get<RadioButton>("SettingsPage").IsChecked == true; } }
         static Version Mine { get { var v = typeof(MainWindow).Assembly.GetName().Version; return new Version(v.Major, v.Minor, Math.Max(0, v.Build)); } }
@@ -76,6 +77,8 @@ namespace MegaJockey
 
             Fill(Get<ComboBox>("Glow"), new[] { Say.T("Like the game's test screen"), Say.T("Green, the first version"), Say.T("Blue, the Line of Contact version") });
             Edit<ComboBox>("Glow", c => c.SelectionChanged += (o, e) => { if (filling || c.SelectedIndex < 0) return; settings.Glow = c.SelectedIndex; settings.Save(); UseGlow(); });
+            Fill(Get<ComboBox>("Language"), new[] { "Same as Windows", "English", "日本語" });
+            Edit<ComboBox>("Language", c => c.SelectionChanged += (o, e) => { if (filling || c.SelectedIndex < 0) return; settings.Language = Languages[c.SelectedIndex]; settings.Save(); SettingsNote("The language changes when you open this program again."); });
             Fill(Get<ComboBox>("TextSize"), TextSizes.Select(t => t + "%").ToList());
             Edit<ComboBox>("TextSize", c => c.SelectionChanged += (o, e) => { if (filling || c.SelectedIndex < 0) return; settings.TextSize = TextSizes[c.SelectedIndex]; settings.Save(); UseTextSize(true); });
 
@@ -114,6 +117,7 @@ namespace MegaJockey
             Get<CheckBox>("StartWithWindows").IsChecked = StartsWithWindows;
             Get<CheckBox>("LookForNew").IsChecked = settings.LookForNew;
             Get<ComboBox>("Glow").SelectedIndex = settings.Glow;
+            Get<ComboBox>("Language").SelectedIndex = Math.Max(0, Array.IndexOf(Languages, settings.Language));
             Get<ComboBox>("TextSize").SelectedIndex = Math.Max(0, Array.IndexOf(TextSizes, settings.TextSize));
             // Not in the middle of a game: what is in use then is that game's
             bool can = state == LinkState.Ready && settings.Active == "" && editing == null;

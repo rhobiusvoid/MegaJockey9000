@@ -1,0 +1,857 @@
+# What the programs say, in Japanese. English, a tab, Japanese.
+# {0} is whatever changes, {#0} a number. = is for texts the program fills in itself.
+# A line without a tab stays in English, like the names printed on the controller.
+={0} of {1}	{0} / {1}
+{#0} of {#1}	{0} / {1}
+{#0} s	{0} 秒
+{#0} of {#1} controls seen working.	{1} 個中 {0} 個の動作を確認しました。
+{0} switch	{0} スイッチ
+{#0} pictures	{0} 枚
+{#0} lights	{0} 個のライト
+{#0} controls	{0} 個の操作
+{#0}% finer	{0}% 細かく
+{#0}% quicker	{0}% 速く
+{#0}% of the way	{0}% の位置
+{#0} s before the next step	次のステップまで {0} 秒
+{0} (tap)	{0}（短押し）
+{0}, then from the start again	{0}、その後は最初から
+{0}, then goes on	{0}、その後は次へ
+Button {#0}  ({1})	ボタン {0}（{1}）
+Button {#0}	ボタン {0}
+Gear {#0}	ギア {0}
+Gear R	ギア R
+Gear N	ギア N
+Tuner {#0}	チューナー {0}
+Pad {0}	パッド {0}
+Mouse {0}	マウス {0}
+Picture {#0}	{0} 枚目
+Picture {#0} of {#1}	{1} 枚中 {0} 枚目
+Step {#0}	ステップ {0}
+Step {#0} of {#1}	ステップ {0} / {1}
+Finish ({#0} of {#1})	完了（{0} / {1}）
+Still to do: {0}.	残り：{0}
+Mega Jockey Panel {0}	Mega Jockey Panel {0}
+1 (flickers)	1（ちらつきます）
+1 picture	1 枚
+After 1 minute	1 分後
+After {#0} minutes	{0} 分後
+For 1 second	1 秒間
+For {#0} seconds	{0} 秒間
+The start-up is waiting for {0}.	スタートアップは {0} を待っています。
+These are the controls for {0}.	{0} 用の操作です。
+Choose Done above to keep these for {0}.	{0} 用に残すには、上の「完了」を選んでください。
+Comes on by itself when {0}.exe runs.	{0}.exe を起動すると自動で切り替わります。
+Save or undo your changes to change over to the controls for {0}.	{0} 用の操作に切り替えるには、変更を保存するか元に戻してください。
+Save or undo your changes to change over to your usual controls.	いつもの操作に戻すには、変更を保存するか元に戻してください。
+Windows sees {0}.	Windows からは {0} として見えます。
+Windows sees {0} and {1}.	Windows からは {0} と {1} として見えます。
+nothing at all	何もなし
+a joystick	ジョイスティック
+an Xbox controller	Xbox コントローラー
+a keyboard	キーボード
+a mouse	マウス
+Aiming lever	照準レバー
+Aiming lever {0}	照準レバー {0}
+Rotation lever	旋回レバー
+Sight stick {0}	視点スティック {0}
+left/right	左右
+up/down	上下
+left	左
+right	右
+up	上
+down	下
+at rest	中央
+up and left	左上
+up and right	右上
+down and left	左下
+down and right	右下
+Left pedal	左ペダル
+Middle pedal	中ペダル
+Right pedal	右ペダル
+Gear lever	ギアレバー
+Tuner	チューナー
+Toggle switches	トグルスイッチ
+Levers and pedals	レバーとペダル
+Weapons and systems	武器とシステム
+Machine	機体
+Monitors	モニター
+Functions	ファンクション
+Current gear	現在のギア
+On the levers	レバー上のボタン
+as first set	1 組目と同じ
+second set	2 組目に切替
+mouse on/off	マウス オン／オフ
+each move	動かすたび
+sends nothing	何も送らない
+not used	未使用
+Not used	未使用
+nothing	なし
+Nothing	なし
+nothing else	なし
+Axis	軸
+left button	左ボタン
+right button	右ボタン
+middle button	中ボタン
+Left button	左ボタン
+Right button	右ボタン
+Middle button	中ボタン
+Back button	戻るボタン
+Forward button	進むボタン
+wheel	ホイール
+Wheel	ホイール
+Wheel up	ホイール 上
+Wheel down	ホイール 下
+Wheel left	ホイール 左
+Wheel right	ホイール 右
+Wheel sideways	ホイール 左右
+Left and right	左右
+Up and down	上下
+Left	左
+Right	右
+Up	上
+Down	下
+To the left	左へ
+To the right	右へ
+Pressed	踏み込み
+
+{0} / {1}	{0} / {1}
+–
+This lights file is damaged or incomplete.	このライトのファイルは壊れているか不完全です。
+This controls file is damaged or incomplete.	この操作のファイルは壊れているか不完全です。
+This is not a lights file.	ライトのファイルではありません。
+This is not a controls file.	操作のファイルではありません。
+This file was made by a newer version of this program.	このファイルは新しいバージョンのプログラムで作られています。
+This file has more macros than the driver can hold.	マクロの数がドライバーの上限を超えています。
+A value in this file is out of range.	範囲外の値が含まれています。
+The light show has more than {#0} pictures.	ライトショーの絵が {0} 枚を超えています。
+The start-up has more than {#0} steps.	スタートアップの手順が {0} を超えています。
+Unknown button {0}.	不明なボタン：{0}
+Unknown control {0}.	不明な操作：{0}
+Unknown light {0}.	不明なライト：{0}
+Unknown setting {0}.	不明な設定：{0}
+The driver did not accept that setting.	ドライバーがその設定を受け付けませんでした。
+Could not start mjctl.exe.	mjctl.exe を起動できませんでした。
+Could not save the picture.	画像を保存できませんでした。
+Could not print.	印刷できませんでした。
+
+How	動かし方
+For	長さ
+Otherwise	それ以外
+Move each lever and pedal to both ends, then back to rest.	レバーとペダルをそれぞれ両端まで動かし、中立に戻してください。
+{#0} of {#1} done.	{0} / {1} 完了。
+
+# Pages and bars
+Lights	ライト
+Controls	操作
+Light show	ライトショー
+Games	ゲーム
+Test	テスト
+Settings	設定
+Looking for the controller…	コントローラーを探しています…
+Controller connected	コントローラー接続中
+Controller not connected.	コントローラーが接続されていません。
+Plug it in to see your changes live.	接続すると変更をその場で確認できます。
+Ready for Steelbound / xemu	Steelbound / xemu 用に待機中
+Use with Steelbound / xemu	Steelbound / xemu で使う
+Back to games	通常のゲームに戻す
+Switching…	切り替え中…
+The installed driver is too old for this program.	ドライバーがこのプログラムより古いようです。
+Run the newest setup file.	最新のセットアップを実行してください。
+Lights presets	ライトのプリセット
+Controls presets	操作のプリセット
+Light show presets	ライトショーのプリセット
+Preset	プリセット
+Open…	開く…
+Save as…	名前を付けて保存…
+Save	保存
+Undo	元に戻す
+Undo changes	変更を元に戻す
+Cancel	キャンセル
+Done	完了
+Don't save	保存しない
+OK
+You can edit and save files without the controller.	コントローラーがなくても編集やファイル保存ができます。
+Saved on this PC.	この PC に保存済みです。
+Nothing is stored in the controller itself.	コントローラー本体には何も保存されません。
+Showing your changes.	変更を表示中です。
+Save them to keep them after unplugging.	抜いた後も残すには保存してください。
+You have changes that are not saved yet.	保存していない変更があります。
+Start-up, idle and per-button settings only show with Full effects.	スタートアップ、待機中、ボタンごとの設定は「フルエフェクト」でのみ有効です。
+Save your changes?	変更を保存しますか？
+Otherwise lights and calibration last until the controller is unplugged, and controls are not changed.	保存しない場合、ライトとキャリブレーションはコントローラーを抜くまで有効で、操作は変更されません。
+
+# Lights
+Ctrl+click the panel to pick several.	Ctrl+クリックで複数選べます。
+Gear lights follow the lever.	ギアのライトはレバーに従います。
+Set their brightness below.	明るさは下で設定します。
+Its light	このボタンのライト
+What the light does	ライトの動作
+Lights while held, then fades	押している間点灯し、離すと消えていく
+Stays lit until pressed again	もう一度押すまで点灯
+Pulses while held	押している間ゆっくり明滅
+Pulses until pressed again	もう一度押すまで明滅
+Goes dark while held	押している間消灯
+Always lit	常に点灯
+Always pulses	常に明滅
+Always blinks	常に点滅
+Never lit	点灯しない
+Brightness	明るさ
+mixed	混在
+off	オフ
+Off	オフ
+Lights flicker at brightness 1.	明るさ 1 ではちらつきます。
+From 2 up they are steady.	2 以上なら安定します。
+The gear lights are off.	ギアのライトはオフです。
+Also worked by	連動する操作
+Another control that also works this light	このライトを連動させる別の操作
+Fine-tune	詳細設定
+When not lit	消灯時
+Brightness when not lit	消灯時の明るさ
+Lights up in	点灯にかける時間
+Fades out in	消灯にかける時間
+Pulses every	明滅の間隔
+As for all lights	全体の設定と同じ
+Light it up	点灯してみる
+Select all	すべて選択
+Show on the lights	ライトに表示するもの
+Toggle switches, on Comm 1 to 5	トグルスイッチ（Comm 1〜5 に表示）
+Aiming lever, on F1 to Line Color Change	照準レバー（F1〜Line Color Change に表示）
+Those nine light up the way the lever points, brighter the further it leans.	この 9 個がレバーの向きに点灯し、倒すほど明るくなります。
+Override, in the middle, means it is at rest.	中央の Override は中立を表します。
+Right is further out, up is brighter.	右ほど深く倒した状態、上ほど明るい。
+Dead zone of these lights	このライトのデッドゾーン
+Only for the lights.	ライト専用です。
+The one games feel is on the Controls page.	ゲームに効くデッドゾーンは「操作」ページにあります。
+Starts at brightness	点き始めの明るさ
+Brightness of the slightest tilt	わずかに倒したときの明るさ
+Near rest	中立付近
+How slowly it brightens near rest	中立付近でどれだけゆっくり明るくなるか
+Straight line	直線
+even	均等
+Override lights when it comes to rest	中立に戻ったとき Override を点灯
+How long Override stays lit	Override の点灯時間
+Not at all	点灯しない
+For as long as it is there	中立の間ずっと
+All lights	ライト全体
+Light mode	ライトのモード
+Full effects	フルエフェクト
+Simple: lit while held	シンプル：押している間だけ点灯
+When pressed	押したとき
+Light up in	点灯にかける時間
+Fade out in	消灯にかける時間
+Pulse every	明滅の間隔
+When nobody touches it	操作していないとき
+Idle after	待機に入るまで
+Idle effect	待機中の動作
+Never	しない
+go dark	消灯する
+breathe	ゆっくり明滅
+title screen	タイトル画面
+flicker	ちらつき
+radar sweep	レーダー
+alarm	警報
+low ammo	残弾わずか
+my light show	自作のライトショー
+Try it now	試してみる
+As in the game	ゲームと同じ
+With title screen	タイトル画面つき
+Switches on Comm	スイッチを Comm に表示
+Switches and aiming lever	スイッチと照準レバー
+Quick start	すぐに開始
+Lit cockpit	明るいコックピット
+Night	夜
+Flashy start	派手な起動
+Plain buttons	シンプルなボタン
+
+# Start-up
+Start-up	スタートアップ
+Start-up steps	スタートアップの手順
+Play when plugged in	接続時に再生
+Play again when I press	次のボタンで再生し直す
+Button that replays the start-up	スタートアップを再生し直すボタン
+Add step	手順を追加
+Play now	今すぐ再生
+No steps yet.	手順はまだありません。
+Choose Add step, or start from a preset.	「手順を追加」を選ぶか、プリセットから始めてください。
+Skip start-up	スタートアップを飛ばす
+Wait for a button	ボタンを待つ
+Pause	待つ
+Sweep	順に点灯
+Everything on	全点灯
+Flash	フラッシュ
+Backwards	逆順
+Scattered	ばらばら
+Title screen	タイトル画面
+Title screen (Line of Contact)	タイトル画面（Line of Contact）
+Flicker	ちらつき
+Flicker (Line of Contact)	ちらつき（Line of Contact）
+Radar sweep	レーダー
+Alarm	警報
+Low ammo	残弾わずか
+My light show	自作のライトショー
+any button ends it	どれかのボタンで終了
+What happens	内容
+What happens in this step	この手順の内容
+Button that pulses until pressed	押すまで明滅するボタン
+Which one	どれ
+Order	順序
+Waits	待つ時間
+Takes	かかる時間
+Step length	手順の長さ
+as long as it takes	押されるまで
+until any button is pressed	どれかのボタンを押すまで
+Earlier	前へ
+Later	後へ
+Remove	削除
+
+# Controls page
+These controls are in use.	この操作を使用中です。
+The controller is not using these yet.	この操作はまだ使われていません。
+Use them now	今すぐ使う
+Save to use these controls.	この操作を使うには保存してください。
+The controller may restart for a moment.	コントローラーが一瞬再起動することがあります。
+Trying the new dead zone.	新しいデッドゾーンを試しています。
+Save to keep it.	残すには保存してください。
+Unplug the controller and plug it in again to finish.	完了するには、コントローラーを抜いて挿し直してください。
+Your usual ones stay as they are.	いつもの操作はそのまま残ります。
+Mega Jockey
+Xbox controller	Xbox コントローラー
+List	一覧
+Select what I press	押したものを選択
+Each box shows what the control sends; a plain number is a joystick button.	各枠は送る内容です。数字だけのものはジョイスティックのボタンです。
+A red cross sends nothing, green is on right now.	赤い×は何も送らず、緑は今オンのものです。
+Ctrl+click to pick several.	Ctrl+クリックで複数選べます。
+Click a part to see or choose which Mega Jockey control sends it.	部分をクリックすると、どの操作が送るかを確認・選択できます。
+No control selected	操作が選ばれていません
+Sends	送るもの
+What this control sends	この操作が送るもの
+Joystick button	ジョイスティックのボタン
+Joystick axis	ジョイスティックの軸
+Keyboard key	キーボードのキー
+Keyboard keys	キーボードのキー
+Gamepad button	ゲームパッドのボタン
+Gamepad stick or trigger	ゲームパッドのスティックやトリガー
+Mouse	マウス
+Macro	マクロ
+The same as in the first set	1 組目と同じ
+Which button	どのボタン
+Which key	どのキー
+Which macro	どのマクロ
+What it does	動作
+Moves	動かすもの
+Press a key	キーを押す
+Waiting…	待っています…
+When	タイミング
+When it is sent	送るタイミング
+For as long as it is on	オンの間ずっと
+One tap when it goes on	オンになったとき 1 回
+One tap when it goes on or off	オン・オフのたびに 1 回
+Key for this direction	この方向のキー
+Pressed from	押すとみなす位置
+How far before the key is pressed	どこまで動かすとキーを押すか
+Reverse direction	向きを逆にする
+This stays on by itself, so a tap is usually better than holding a key down.	これは自分でオンのまま残るので、押し続けるより 1 回押す方が合います。
+Many games ignore this; it is meant for menus and strategy games.	多くのゲームでは無視されます。メニューやストラテジーゲーム向けです。
+Nothing sends this yet.	まだ何も割り当てられていません。
+Send it with	送る操作
+Send it with one more control	さらに別の操作でも送る
+Control that sends it	これを送る操作
+Add	追加
+A D-pad can't hold up and down, or left and right, at the same time.	十字キーは上と下、左と右を同時に押せません。
+Response	反応
+Dead zone	デッドゾーン
+Dead zone of this lever or pedal	このレバー・ペダルのデッドゾーン
+Raise it if a light touch already counts.	軽く触れただけで反応するなら上げてください。
+Works at once.	すぐに反映されます。
+Lights that show the aiming lever have their own, on the Lights page.	照準レバーを表示するライトには、「ライト」ページに専用の設定があります。
+How fine it is near rest	中立付近の細かさ
+Begins at	始まり
+Goes up to	上限
+Where it begins	どこから始まるか
+Where it ends	どこまで届くか
+Skips the dead zone a game has of its own	ゲーム側のデッドゾーンを飛ばします
+Right is further out, up is stronger.	右ほど深く、上ほど強い。
+First set	1 組目
+Second set	2 組目
+Second set in use	2 組目を使用中
+Second set of controls	2 組目の操作
+Pick a button or switch that gives all the others a second meaning while it is on.	オンの間、ほかの操作に別の意味を持たせるボタンかスイッチを選びます。
+Choose what it changes under Second set, above the picture.	何が変わるかは、図の上の「2 組目」で選びます。
+Control that brings in the second set	2 組目に切り替える操作
+How it brings in the second set	2 組目への切り替え方
+On and off at each press	押すたびに切り替え
+This one switches to the second set, so it sends nothing itself.	これは 2 組目に切り替えるので、それ自体は何も送りません。
+How it moves the mouse	マウスの動かし方
+The further, the faster	倒すほど速く
+Follows the lever	レバーに追従
+Each place is a place on the screen	レバーの位置が画面の位置
+For anything that springs back: the sight stick, the rotation lever, a pedal.	中立に戻るもの向け：視点スティック、旋回レバー、ペダル。
+The pointer moves as far as the lever does.	レバーを動かした分だけポインターが動きます。
+Good for the aiming lever, which stays where you leave it.	置いた位置に留まる照準レバーに向いています。
+The aiming lever stays where you leave it.	照準レバーは置いた位置に留まります。
+Left edge is the left of the screen, right edge the right.	左端が画面の左、右端が画面の右です。
+Share of the screen	画面の割合
+Speed	速さ
+Mouse speed	マウスの速さ
+Mouse on and off	マウスのオン・オフ
+Mouse switched on	マウスをオンにする操作
+Control that switches the mouse on	マウスをオンにする操作
+How it switches the mouse on	マウスのオンのしかた
+Always on	常にオン
+A lever left off centre keeps moving the pointer.	中立から外れたレバーはポインターを動かし続けます。
+A switch lets you stop it.	スイッチで止められます。
+Until it is on, the controller leaves the mouse alone.	オンにするまで、コントローラーはマウスに触れません。
+This one switches the mouse on and off, so it sends nothing itself.	これはマウスをオン・オフするので、それ自体は何も送りません。
+What the whole lever or dial does	レバー・ダイヤル全体の動作
+Each gear sends its own	ギアごとに別のものを送る
+Each position sends its own	位置ごとに別のものを送る
+Each move sends something	動かすたびに何かを送る
+Sent at each move instead.	代わりに、動かすたびに送ります。
+Change that under Gear lever below.	変更は下の「ギアレバー」で。
+Change that under Tuner below.	変更は下の「チューナー」で。
+Change that further down.	変更は下の方で。
+One gear up	ギアを 1 段上げる
+One gear down	ギアを 1 段下げる
+One click clockwise	時計回りに 1 つ
+One click back	反時計回りに 1 つ
+One up: what it sends	1 つ上：送るもの
+One up: which one	1 つ上：どれ
+One down: what it sends	1 つ下：送るもの
+One down: which one	1 つ下：どれ
+Step: what it sends	ステップ：送るもの
+Step: which one	ステップ：どれ
+New macro…	新しいマクロ…
+Macro steps	マクロのステップ
+Steps, one after the other	ステップ（順に実行）
+Wait	待つ
+keep down	押し続ける
+Keep it down until the macro ends	マクロが終わるまで押し続ける
+At the end	終わったら
+What the macro does at its end	マクロが終わったときの動作
+Stop	停止
+Start again while held	押している間くり返す
+Keep what is held until I let go	離すまで押したままにする
+Delete this macro	このマクロを削除
+Sheet	一覧表
+These controls on one page, black on white, to keep next to the controller.	この操作を白地に黒の 1 ページにまとめ、コントローラーのそばに置けます。
+Print…	印刷…
+Save as a picture…	画像として保存…
+In Windows	Windows での見え方
+Hide the joystick	ジョイスティックを隠す
+Some games list the Xbox controller a second time, as a plain gamepad.	Xbox コントローラーが普通のゲームパッドとしてもう 1 つ表示されるゲームもあります。
+Switching modes	モードの切り替え
+Switch by holding buttons	ボタンの長押しで切り替える
+Hold for 1.5 seconds.	1.5 秒間押し続けます。
+Their lights blink while you do.	その間ライトが点滅します。
+Hold the buttons you want together on the controller, then let go.	使いたいボタンをコントローラーで同時に押し、離してください。
+At least two.	2 つ以上必要です。
+Choose…	選ぶ…
+To switch back this way, close Steelbound or xemu first.	この方法で戻すには、先に Steelbound や xemu を閉じてください。
+Everything else works as usual meanwhile.	その間もほかの機能は普段どおり使えます。
+Connect the controller to use these.	使うにはコントローラーを接続してください。
+Joystick	ジョイスティック
+Joystick, gears and tuner off	ジョイスティック（ギアとチューナーなし）
+Joystick with mouse	ジョイスティックとマウス
+
+# Light show page
+Your own light show	自作のライトショー
+Made of pictures that follow each other, like a flip book.	パラパラ漫画のように、絵を順に並べて作ります。
+Click the lights you want on.	点灯させるライトをクリックしてください。
+Choose Add picture and click the lights you want on, or start from a preset.	「絵を追加」を選んで点灯させるライトをクリックするか、プリセットから始めてください。
+No pictures yet.	絵はまだありません。
+Add picture	絵を追加
+Pictures of the light show	ライトショーの絵
+Play	再生
+Playing	再生中
+All on	全点灯
+All off	全消灯
+Swap on and off	点灯と消灯を入れ替え
+Brightness of this picture	この絵の明るさ
+Length of this picture	この絵の長さ
+Fade over from the picture before	前の絵からなめらかに変化
+fades	なめらかに
+Where it plays	再生される場面
+Choose “My light show” on the Lights page, in a start-up step or for when nobody touches the controller.	「ライト」ページで、スタートアップの手順や操作していないときの動作に「自作のライトショー」を選びます。
+Games can play it too.	ゲームからも再生できます。
+The controller shows the picture you are editing.	編集中の絵をコントローラーに表示しています。
+Runs until you touch the controller.	コントローラーに触れるまで続きます。
+Tries it on the controller at once.	すぐにコントローラーで試します。
+Scanner	スキャナー
+Stripes	しま模様
+Heartbeat	鼓動
+Checkers	市松模様
+Count in	カウント
+Footsteps	足音
+Breathing	呼吸
+Curtain	カーテン
+Sparks	火花
+Reload	リロード
+Empty	空
+
+# Games
+Controls for each game	ゲームごとの操作
+Start your game and pick it here.	ゲームを起動して、ここで選んでください。
+From then on its controls come on by themselves while it runs, and your usual ones come back when you quit it.	以後、起動中はそのゲーム用の操作に自動で切り替わり、終了するといつもの操作に戻ります。
+Add a game	ゲームを追加
+Add a game that is running now	起動中のゲームを追加
+Pick one that is running now	起動中のものから選ぶ
+Find its program file…	プログラムファイルを探す…
+Programs	プログラム
+No games yet.	ゲームはまだありません。
+No game selected	ゲームが選ばれていません
+in use now	使用中
+In use now.	使用中です。
+What you change on the other pages belongs to this game until you quit it.	終了するまで、ほかのページでの変更はこのゲーム用になります。
+If the game does not notice the controller, start it again.	ゲームがコントローラーを認識しない場合は、起動し直してください。
+Its controls	このゲームの操作
+Controls for this game	このゲームの操作
+Change them…	変更する…
+Its lights	このゲームのライト
+Lights for this game	このゲームのライト
+Remove this game	このゲームを削除
+My usual controls	いつもの操作
+My usual lights	いつものライト
+Made for this game	このゲーム専用
+Copy the Lights page as it is now	今の「ライト」ページをコピー
+This program	このプログラム
+It has to run to change over for games.	ゲームごとに切り替えるには、起動しておく必要があります。
+Minimize it and it waits next to the clock.	最小化すると時計の横で待機します。
+Closing the window quits it.	ウィンドウを閉じると終了します。
+On the Settings page you can let it start with Windows.	「設定」ページで Windows と同時に起動できます。
+
+# Test
+Every control works.	すべての操作が動作します。
+Press every button, flip every switch both ways, go through all gears and tuner positions, and move the levers and pedals to their ends.	すべてのボタンを押し、スイッチを両方向に切り替え、ギアとチューナーの全位置を通し、レバーとペダルを端まで動かしてください。
+What you press here still reaches Windows and running games.	ここで押したものも Windows や起動中のゲームに届きます。
+Start over	最初から
+Light every button	全ボタンを点灯
+Calibrate…	キャリブレーション…
+Teaches the driver how far your levers and pedals really go.	レバーとペダルが実際にどこまで動くかをドライバーに教えます。
+Worn ones often stop short.	使い込んだものは端まで届かないことがあります。
+Move each one to its ends and let go, in any order.	順番は自由なので、それぞれ端まで動かして離してください。
+Each is ticked off when it has been measured.	測り終えたものに印が付きます。
+Finish	完了
+Use the default	標準に戻す
+Trying the new calibration.	新しいキャリブレーションを試しています。
+Save it to keep it after unplugging.	抜いた後も残すには保存してください。
+Lever or pedal	レバーまたはペダル
+Movement this close to rest is ignored.	中立からこの範囲の動きは無視されます。
+Something wrong?	困ったときは
+Copies your versions, settings and recent errors as text.	バージョン、設定、最近のエラーを文字でコピーします。
+Nothing is sent, and your name is not in it.	何も送信されず、お名前も含まれません。
+Copy report	レポートをコピー
+Copied.	コピーしました。
+Paste it where you describe the problem.	問題を説明する場所に貼り付けてください。
+Another program is using the clipboard.	ほかのプログラムがクリップボードを使用中です。
+Try again.	もう一度お試しください。
+
+# Settings
+Start with Windows, next to the clock	Windows と同時に時計の横で起動
+Your games then get their own controls without opening this first.	先に開かなくても、ゲームごとの操作が使えます。
+Tell me when there is a new version	新しいバージョンが出たら知らせる
+Asks GitHub at most once a day.	GitHub に 1 日 1 回まで問い合わせます。
+Nothing about you goes along, and nothing is installed by itself.	あなたの情報は送られず、勝手にインストールされることもありません。
+Look now	今すぐ確認
+Look	表示
+Text size	文字の大きさ
+Color of the buttons	ボタンの色
+Like the game's test screen	ゲームのテスト画面と同じ
+Green, the first version	緑（初期版）
+Blue, the Line of Contact version	青（Line of Contact 版）
+Language	言語
+Same as Windows	Windows と同じ
+English
+The language changes when you open this program again.	言語はこのプログラムを開き直すと変わります。
+Backup	バックアップ
+One file with your lights, controls, light show, calibration and games.	ライト、操作、ライトショー、キャリブレーション、ゲームを 1 つのファイルにまとめます。
+Saved changes only.	保存済みの内容だけが入ります。
+Plug in the controller first.	先にコントローラーを接続してください。
+Quit your game first.	先にゲームを終了してください。
+Finish the controls for your game first.	先にゲーム用の操作の編集を終えてください。
+Back up…	バックアップ…
+Restore…	復元…
+Backed up.	バックアップしました。
+Everything from the backup is in use.	バックアップの内容をすべて反映しました。
+Replace your lights, controls, calibration and games with those from the backup?	ライト、操作、キャリブレーション、ゲームをバックアップの内容で置き換えますか？
+Replace	置き換える
+Mega Jockey backup	Mega Jockey バックアップ
+Mega Jockey controls	Mega Jockey 操作
+Mega Jockey lights	Mega Jockey ライト
+Picture	画像
+This is not a backup of Mega Jockey Panel.	Mega Jockey Panel のバックアップではありません。
+This backup is from a newer version.	このバックアップは新しいバージョンのものです。
+Update Mega Jockey Panel first.	先に Mega Jockey Panel を更新してください。
+This backup is damaged.	このバックアップは壊れています。
+Could not save the file.	ファイルを保存できませんでした。
+Could not open the file.	ファイルを開けませんでした。
+Free and open, made by fans for the Steel Battalion community.	鉄騎のコミュニティのためにファンが作った、無料でオープンなソフトです。
+Not affiliated with Capcom or Microsoft.	カプコンおよび Microsoft とは関係ありません。
+Show the welcome again	最初の案内をもう一度表示
+Project page and guide	プロジェクトのページとガイド
+The Test page has a report you can copy.	「テスト」ページでレポートをコピーできます。
+=Version {0} is out. You have {1}.	バージョン {0} が公開されています。お使いのものは {1} です。
+Open the download page	ダウンロードページを開く
+Skip this version	このバージョンは見送る
+Looking…	確認しています…
+Could not find out.	確認できませんでした。
+Try again later.	後でもう一度お試しください。
+There is a new version.	新しいバージョンがあります。
+You have the newest version.	最新バージョンです。
+
+# The welcome
+Welcome	ようこそ
+Skip the welcome	案内を飛ばす
+Plug in the controller to begin.	始めるにはコントローラーを接続してください。
+The controller is set up for Steelbound or xemu.	コントローラーは Steelbound / xemu 用になっています。
+Choose “Back to games” above to go on.	続けるには上の「通常のゲームに戻す」を選んでください。
+Try everything	すべて試す
+Press every button, flip every switch, and move every lever and pedal once.	すべてのボタンを押し、スイッチを切り替え、レバーとペダルを一度ずつ動かしてください。
+What works turns green.	動作したものは緑になります。
+Next	次へ
+Measure the levers and pedals	レバーとペダルを測る
+No two controllers are the same.	コントローラーには個体差があります。
+This takes about a minute and makes yours exact.	1 分ほどで、お使いのものに正確に合わせられます。
+Start measuring	測り始める
+Skip this	ここは飛ばす
+=Move each lever and pedal to both ends, then back to rest. {0} of {1} done.	レバーとペダルをそれぞれ両端まで動かし、中立に戻してください。{0} / {1} 完了。
+What will you play?	何を遊びますか？
+Most games want an Xbox controller, sims a joystick.	多くのゲームは Xbox コントローラー、シミュレーターはジョイスティックが向いています。
+You can choose again for each game later.	後でゲームごとに選び直せます。
+Most PC games	一般的な PC ゲーム
+Flight and mech sims	フライト・メカのシミュレーター
+Steelbound or xemu	Steelbound または xemu
+Decide later	後で決める
+This replaces the controls you made yourself.	自分で作った操作が置き換わります。
+Save them as a file first if you want to keep them.	残したい場合は、先にファイルとして保存してください。
+Steelbound and xemu	Steelbound と xemu
+They need the controller to themselves.	この 2 つはコントローラーを占有します。
+When you want to play, choose “Use with Steelbound / xemu” above, and “Back to games” afterwards.	遊ぶときは上の「Steelbound / xemu で使う」を、終わったら「通常のゲームに戻す」を選んでください。
+Ready	準備完了
+Here you change the lights.	ここではライトを変更できます。
+Controls and Games are next to it.	「操作」と「ゲーム」はその隣です。
+Minimize this window to keep it next to the clock.	最小化すると時計の横で待機します。
+
+# Next to the clock
+Open Mega Jockey Panel	Mega Jockey Panel を開く
+Quit	終了
+Mega Jockey: {0}	Mega Jockey：{0}
+ready	準備完了
+not connected	未接続
+Mega Jockey Panel is here now	Mega Jockey Panel はここにあります
+Click its icon to open it again.	アイコンをクリックするとまた開きます。
+To quit it, close its window, or right-click the icon.	終了するには、ウィンドウを閉じるか、アイコンを右クリックします。
+
+# Setup
+Mega Jockey 9000 setup	Mega Jockey 9000 セットアップ
+Install the Mega Jockey 9000 driver	Mega Jockey 9000 ドライバーをインストール
+Update the Mega Jockey 9000 driver	Mega Jockey 9000 ドライバーを更新
+Remove the Mega Jockey 9000 driver?	Mega Jockey 9000 ドライバーを削除しますか？
+Makes the Steel Battalion controller work in Windows, with its lights, and adds Mega Jockey Panel to set it up.	鉄騎のコントローラーをライトも含めて Windows で使えるようにし、設定用の Mega Jockey Panel を追加します。
+Your settings are kept.	設定はそのまま残ります。
+Why does Windows say “unknown publisher”?	なぜ「不明な発行元」と表示されるのですか？
+That name costs money every year, and this is a free project by fans.	発行元の登録には毎年費用がかかりますが、これはファンによる無料のプロジェクトです。
+Windows only takes drivers that carry a signature, so Setup makes one that counts on this PC alone, and then destroys the key.	Windows は署名のないドライバーを受け付けないため、この PC だけで有効な署名を作り、その後で鍵を破棄します。
+Nobody can sign anything else with it, not even us.	その鍵でほかのものに署名することは、私たちを含め誰にもできません。
+Is it safe for the controller?	コントローラーに影響はありませんか？
+Nothing is written to the controller.	コントローラーには何も書き込みません。
+It keeps working on an original Xbox.	初代 Xbox でもこれまでどおり使えます。
+What exactly changes on this PC	この PC で変わること
+The programs go to {0}, and Mega Jockey Panel into the Start menu.	プログラムは {0} に入り、Mega Jockey Panel がスタートメニューに追加されます。
+The driver is added to Windows.	ドライバーが Windows に追加されます。
+It runs outside the core of Windows, like any program.	普通のプログラムと同じく、Windows の中核の外で動作します。
+A certificate named “Mega Jockey 9000 local driver signing” is added to the trusted ones.	「Mega Jockey 9000 local driver signing」という証明書が信頼済みに追加されます。
+Its key is deleted right away.	その鍵はすぐに削除されます。
+A small service, “Mega Jockey 9000 mode switch”, starts with Windows.	小さなサービス「Mega Jockey 9000 mode switch」が Windows と同時に起動します。
+It hands the controller to Steelbound or xemu when you ask for it.	必要なときにコントローラーを Steelbound や xemu に渡します。
+To remove all of it: Windows Settings, Apps, Mega Jockey 9000 driver.	すべて削除するには：Windows の設定 → アプリ → Mega Jockey 9000 driver。
+Install	インストール
+Update	更新
+This also removes Mega Jockey Panel, the service and the certificate.	Mega Jockey Panel、サービス、証明書も削除されます。
+If the controller had another driver before, Windows goes back to that one.	以前に別のドライバーを使っていた場合は、それに戻ります。
+Delete my settings too	設定も削除する
+Installing…	インストールしています…
+Removing…	削除しています…
+Getting ready…	準備しています…
+This takes about half a minute.	30 秒ほどかかります。
+The lights of the controller may go off and on.	コントローラーのライトが消えたり点いたりすることがあります。
+Closing Mega Jockey Panel.	Mega Jockey Panel を閉じています。
+If it asks about your changes, answer it there.	変更について聞かれたら、そちらで答えてください。
+Copying files…	ファイルをコピーしています…
+Signing the driver for this PC…	この PC 用にドライバーへ署名しています…
+Adding the driver to Windows…	ドライバーを Windows に追加しています…
+Starting the controller…	コントローラーを起動しています…
+The driver starts by itself when you plug in the controller.	コントローラーを接続すると、ドライバーが自動で動き始めます。
+The controller is ready.	コントローラーの準備ができました。
+Mega Jockey Panel is in the Start menu.	Mega Jockey Panel はスタートメニューにあります。
+Open it to try every button and to choose what the controller does.	開いて全ボタンを試し、コントローラーの動作を選んでください。
+Close	閉じる
+Removed	削除しました
+Nothing of it is left on this PC.	この PC には何も残っていません。
+Your settings are still here, in case you install it again.	また使うときのために、設定は残してあります。
+The driver could not be installed	ドライバーをインストールできませんでした
+Not everything could be removed	一部を削除できませんでした
+Mega Jockey Panel is still open.	Mega Jockey Panel がまだ開いています。
+Close it, and then try again.	閉じてから、もう一度お試しください。
+It needs 64-bit Windows 10, version 1809 or later.	64 ビット版 Windows 10 バージョン 1809 以降が必要です。
+This PC is managed, and its administrator does not allow scripts.	この PC は管理されており、管理者がスクリプトを許可していません。
+Trying again often helps, also after a restart of the PC.	もう一度試すか、PC を再起動すると直ることがよくあります。
+If not, copy the details and paste them where you ask for help.	直らない場合は、詳細をコピーして質問する場所に貼り付けてください。
+Details	詳細
+Copy details	詳細をコピー
+Try again	もう一度
+
+# Stay as they are: printed on the controller, on keyboards and on gamepads
+Eject
+Cockpit Hatch
+Ignition
+Start
+Open/Close
+Map Zoom In/Out
+Mode Select
+Sub Monitor Mode
+Zoom In
+Zoom Out
+Forecast Shooting System
+Manipulator
+Line Color Change
+Washing
+Extinguisher
+Chaff
+Tank Detach
+Override
+Night Scope
+F1
+F2
+F3
+Main Weapon Control
+Sub Weapon Control
+Magazine Change
+Comm 1
+Comm 2
+Comm 3
+Comm 4
+Comm 5
+Main Weapon
+Fire
+Lock On
+Sight Change
+Filter Control
+Oxygen Supply
+Fuel Flow Rate
+Buffer Material
+VT Location
+Comm
+A
+B
+X
+Y
+LB
+RB
+Back
+Left stick click
+Right stick click
+Guide
+D-pad up
+D-pad down
+D-pad left
+D-pad right
+Left trigger
+Right trigger
+Left stick X
+Left stick Y
+Right stick X
+Right stick Y
+Z
+Rx
+Ry
+Rz
+Slider
+Dial
+C
+D
+E
+F
+G
+H
+I
+J
+K
+L
+M
+N
+O
+P
+Q
+R
+S
+T
+U
+V
+W
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+F13
+F14
+F15
+F16
+F17
+F18
+F19
+F20
+F21
+F22
+F23
+F24
+Enter
+Esc
+Backspace
+Tab
+Space
+Caps Lock
+Print Screen
+Scroll Lock
+Insert
+Home
+Page Up
+Page Down
+Delete
+End
+Left Ctrl
+Left Shift
+Left Alt
+Left Win
+Right Ctrl
+Right Shift
+Right Alt
+Right Win
+Num /
+Num *
+Num -
+Num +
+Num Enter
+Num .
+Num Lock
+Num 0
+Num 1
+Num 2
+Num 3
+Num 4
+Num 5
+Num 6
+Num 7
+Num 8
+Num 9
+Ctrl+1
+Ctrl+2
+Ctrl+3
+Ctrl+4
+Ctrl+5
+Ctrl+6
+Ctrl+S

@@ -51,8 +51,8 @@ namespace MegaJockey
 
         Picker MakePicker(string host, string name, string nothing, IEnumerable<Sends> kinds, Func<ControlAction> target)
         {
-            var p = new Picker { Kind = new ComboBox(), Code = new ComboBox { Margin = new Thickness(0, 6, 0, 0) }, Key = new Button { Content = "Press a key", Margin = new Thickness(8, 6, 0, 0) }, Kinds = kinds.ToList(), Nothing = nothing, Target = target };
-            AutomationProperties.SetName(p.Kind, name + ": what it sends"); AutomationProperties.SetName(p.Code, name + ": which one");
+            var p = new Picker { Kind = new ComboBox(), Code = new ComboBox { Margin = new Thickness(0, 6, 0, 0) }, Key = new Button { Content = Say.T("Press a key"), Margin = new Thickness(8, 6, 0, 0) }, Kinds = kinds.ToList(), Nothing = nothing, Target = target };
+            AutomationProperties.SetName(p.Kind, Say.T(name + ": what it sends")); AutomationProperties.SetName(p.Code, Say.T(name + ": which one"));
             var line = new DockPanel();
             DockPanel.SetDock(p.Key, Dock.Right);
             line.Children.Add(p.Key); line.Children.Add(p.Code);
@@ -190,24 +190,24 @@ namespace MegaJockey
             {
                 int way = Common(axes.Select(i => (int)Axs[i].Way)), level = Axs[axes[0]].Level;
                 Get<ComboBox>("MouseWay").SelectedIndex = way;
-                Get<TextBlock>("MouseWayNote").Text = way == 0 ? "For anything that springs back: the sight stick, the rotation lever, a pedal."
+                Get<TextBlock>("MouseWayNote").Text = Say.T(way == 0 ? "For anything that springs back: the sight stick, the rotation lever, a pedal."
                     : way == 1 ? "The pointer moves as far as the lever does. Good for the aiming lever, which stays where you leave it."
-                    : way == 2 ? "Left edge is the left of the screen, right edge the right. Many games ignore this; it is meant for menus and strategy games." : "";
-                Get<TextBlock>("MouseSpeedLabel").Text = way == 2 ? "Share of the screen" : "Speed";
-                Get<TextBlock>("MouseSpeedText").Text = level + (way == 2 ? "%" : "");
+                    : way == 2 ? "Left edge is the left of the screen, right edge the right. Many games ignore this; it is meant for menus and strategy games." : "");
+                Get<TextBlock>("MouseSpeedLabel").Text = Say.T(way == 2 ? "Share of the screen" : "Speed");
+                Get<TextBlock>("MouseSpeedText").Text = Say.T(level + (way == 2 ? "%" : ""));
                 Get<Slider>("MouseSpeed").Value = level;
             }
 
             Get<ComboBox>("Shift").SelectedIndex = controls.Shift + 1;
             Get<ComboBox>("ShiftWay").SelectedIndex = (int)controls.ShiftWay;
             Show(Get<ComboBox>("ShiftWay"), controls.Shift >= 0);
-            Get<TextBlock>("ShiftNote").Text = controls.Shift < 0 ? "Pick a button or switch that gives all the others a second meaning while it is on." : "Choose what it changes under Second set, above the picture.";
+            Get<TextBlock>("ShiftNote").Text = Say.T(controls.Shift < 0 ? "Pick a button or switch that gives all the others a second meaning while it is on." : "Choose what it changes under Second set, above the picture.");
             bool mouse = controls.Any(Sends.Mouse);
             Show(Get<StackPanel>("MouseSwitchBox"), mouse);
             Get<ComboBox>("MouseSwitch").SelectedIndex = controls.MouseSwitch + 1;
             Get<ComboBox>("MouseSwitchWay").SelectedIndex = (int)controls.MouseSwitchWay;
             Show(Get<ComboBox>("MouseSwitchWay"), controls.MouseSwitch >= 0);
-            Get<TextBlock>("MouseNote").Text = controls.MouseSwitch < 0 ? "A lever left off centre keeps moving the pointer. A switch lets you stop it." : "Until it is on, the controller leaves the mouse alone.";
+            Get<TextBlock>("MouseNote").Text = Say.T(controls.MouseSwitch < 0 ? "A lever left off centre keeps moving the pointer. A switch lets you stop it." : "Until it is on, the controller leaves the mouse alone.");
 
             int code = one && sends == Sends.Macro && buttons.Count > 0 ? Common(buttons.Select(i => Btn[i].Code)) : -1;
             macroAt = code < controls.Macros.Count ? code : -1;
@@ -219,14 +219,14 @@ namespace MegaJockey
             Show(Get<StackPanel>("DialBox"), dial != null);
             if (dial != null)
             {
-                Get<TextBlock>("DialTitle").Text = gears ? "Gear lever" : "Tuner";
+                Get<TextBlock>("DialTitle").Text = Say.T(gears ? "Gear lever" : "Tuner");
                 var ways = new List<string> { gears ? "Each gear sends its own" : "Each place sends its own", "Each move sends something" };
                 if (second) ways.Add("The same as in the first set");
                 Fill(Get<ComboBox>("DialWay"), ways);
                 Get<ComboBox>("DialWay").SelectedIndex = (int)dial.Way;
                 Show(Get<StackPanel>("DialMoves"), dial.Way == DialWay.Moves);
-                Get<TextBlock>("DialUpLabel").Text = gears ? "One gear up" : "One click clockwise";
-                Get<TextBlock>("DialDownLabel").Text = gears ? "One gear down" : "One click back";
+                Get<TextBlock>("DialUpLabel").Text = Say.T(gears ? "One gear up" : "One click clockwise");
+                Get<TextBlock>("DialDownLabel").Text = Say.T(gears ? "One gear down" : "One click back");
                 RefreshPicker(dialUp); RefreshPicker(dialDown);
             }
 
@@ -236,7 +236,7 @@ namespace MegaJockey
             {
                 int percent = Common(axes.Select(i => cal.DeadPercent(i)));
                 Get<Slider>("AxisDead").Value = axes.Max(i => cal.DeadPercent(i));
-                Get<TextBlock>("AxisDeadText").Text = percent < 0 ? "mixed" : percent + "%";
+                Get<TextBlock>("AxisDeadText").Text = Say.T(percent < 0 ? "mixed" : percent + "%");
                 Get<Slider>("AxisDead").IsEnabled = state == LinkState.Ready && tracker == null;
             }
 
@@ -247,8 +247,8 @@ namespace MegaJockey
                 curveAxis = axes[0];
                 var c = controls.Curves[curveAxis];
                 Get<Slider>("Bend").Value = c.Bend; Get<Slider>("CurveStart").Value = c.Start; Get<Slider>("CurveEnd").Value = c.End;
-                Get<TextBlock>("BendText").Text = BendText(c.Bend);
-                Get<TextBlock>("CurveStartText").Text = c.Start + "%"; Get<TextBlock>("CurveEndText").Text = c.End + "%";
+                Get<TextBlock>("BendText").Text = Say.T(BendText(c.Bend));
+                Get<TextBlock>("CurveStartText").Text = Say.T(c.Start + "%"); Get<TextBlock>("CurveEndText").Text = Say.T(c.End + "%");
                 Get<Button>("CurvePlain").IsEnabled = axes.Any(i => !controls.Curves[i].Plain);
                 var g = Get<Canvas>("CurveGraph");
                 curveLine.Points = new PointCollection(new[] { new Point(0, g.Height) }.Concat(Enumerable.Range(0, 52).Select(i => { double x = i == 0 ? 0.0001 : i / 51.0; return new Point(x * g.Width, g.Height * (1 - c.At(x))); })));
@@ -264,7 +264,7 @@ namespace MegaJockey
             for (int i = 0; i < m.Steps.Count; i++)
             {
                 var t = m.Steps[i];
-                ((ListBoxItem)list.Items[i]).Content = (i + 1) + "  " + (t.Sends == Sends.Nothing ? "Wait" : controls.What(t)) + (t.Hold ? ", keep down" : ", " + Hundredths(t.Time));
+                ((ListBoxItem)list.Items[i]).Content = (i + 1) + "  " + Say.T(t.Sends == Sends.Nothing ? "Wait" : controls.What(t)) + ", " + (t.Hold ? Say.T("keep down") : Hundredths(t.Time));
             }
             list.SelectedIndex = m.Steps.Count > 0 ? macroStep : -1;
             bool any = m.Steps.Count > 0;
@@ -280,7 +280,7 @@ namespace MegaJockey
             Get<CheckBox>("MacroHold").IsChecked = s.Hold;
             var time = Get<Slider>("MacroTime");
             time.Maximum = Math.Max(100, s.Time); time.Value = s.Time;
-            Get<TextBlock>("MacroTimeText").Text = s.Hold ? Hundredths(s.Time) + " before the next step" : Hundredths(s.Time);
+            Get<TextBlock>("MacroTimeText").Text = Say.T(s.Hold ? Hundredths(s.Time) + " before the next step" : Hundredths(s.Time));
         }
 
         void WatchExtras(Status s)

@@ -66,7 +66,7 @@ Invoke-Tool $cl ($common + "$root\src\mjctl\mjctl.c", "$root\src\mjctl\vpad.c", 
 $net = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc = '/nologo', '/optimize+', '/warnaserror+', '/platform:x64', "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll',
     '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll', '/r:System.Management.dll', '/r:System.ServiceProcess.dll', '/r:System.Printing.dll', '/r:ReachFramework.dll', '/r:UIAutomationTypes.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
-    "/res:$root\src\panel\MainWindow.xaml,MainWindow.xaml", "/res:$root\src\panel\app.ico,app.ico"
+    "/res:$root\src\panel\MainWindow.xaml,MainWindow.xaml", "/res:$root\src\panel\app.ico,app.ico", "/res:$root\src\panel\ja.txt,ja.txt"
 $panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne', 'Say', 'SettingsPage', 'Guide', 'Access' | ForEach-Object { "$root\src\panel\$_.cs" }
 Invoke-Tool "$net\csc.exe" ($csc + '/target:exe', "/out:$obj\test_panel.exe", '/main:MegaJockey.PanelTests' + $panel + "$root\tests\PanelTests.cs")
 Invoke-Tool "$obj\test_panel.exe" @()

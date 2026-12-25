@@ -26,6 +26,7 @@ namespace MegaJockey
         [STAThread]
         static int Main(string[] args)
         {
+            Say.Use("ja"); Say.Echo = true; Say.Missing = new System.Collections.Generic.HashSet<string>(); // still in English, but everything is looked up
             foreach (var name in Lights.PresetNames)
             {
                 var l = Lights.Preset(name);
@@ -206,7 +207,7 @@ namespace MegaJockey
             // Pictures
             Action<string> click = n => Get<Button>(w, n).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Func<string, string, System.Windows.Controls.Primitives.ToggleButton> part = (canvas, tip) => Get<Canvas>(w, canvas).Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().First(b => ((string)b.ToolTip).StartsWith(tip));
-            Action<string, string> tap = (canvas, tip) => { var b = part(canvas, tip); b.IsChecked = true; b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+            Action<string, string> tap = (canvas, tip) => { for (int i = 0; i < 200 && System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None; i++) { Thread.Sleep(25); w.Window.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle); } /* somebody is typing: Ctrl and Shift pick several */ var b = part(canvas, tip); b.IsChecked = true; b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
             Check(Controls.FromJson(new Controls().ToJson().Replace("\"Main Weapon\"", "\"Main Weapon trigger\"")).Same(new Controls()), "controls files with the old name open");
             Check(Get<Canvas>(w, "Mega").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Count() == 70, "every control is in the picture");
             Get<ComboBox>(w, "Presets").SelectedItem = "Xbox controller";
@@ -215,7 +216,7 @@ namespace MegaJockey
             tap("Xbox", "D-pad up"); Check(Get<TextBlock>(w, "ControlNote").Text.Contains("D-pad"), "D-pad note");
             Get<ComboBox>(w, "Presets").SelectedItem = "Joystick, gears and tuner off";
             Check(Get<Border>(w, "MegaBox").Visibility == Visibility.Visible && part("Mega", "Gear 3").ToolTip.ToString().EndsWith("nothing"), "and back, gears crossed out");
-            tap("Mega", "Comm 2"); Check(Get<TextBlock>(w, "ControlTitle").Text == "Comm 2" && part("Mega", "Comm 2").IsChecked == true && part("Mega", "Comm 1").IsChecked == false, "clicking the picture selects");
+            tap("Mega", "Comm 2"); Check(Get<TextBlock>(w, "ControlTitle").Text == "Comm 2" && part("Mega", "Comm 2").IsChecked == true && part("Mega", "Comm 1").IsChecked == false, "clicking the picture selects; keys held: " + System.Windows.Input.Keyboard.Modifiers);
             Get<RadioButton>(w, "XboxView").IsChecked = true; tap("Xbox", "Guide");
             Check(Get<TextBlock>(w, "ControlTitle").Text == "Guide" && Get<StackPanel>(w, "AddBox").Visibility == Visibility.Visible, "an unused part");
             var add = Get<ComboBox>(w, "AddControl"); add.SelectedItem = add.Items.OfType<ComboBoxItem>().First(i => "Chaff".Equals(i.Content));
@@ -357,7 +358,8 @@ namespace MegaJockey
             click("Revert");
             Get<RadioButton>(w, "LightsPage").IsChecked = true;
 
-            if (args.Length > 0) Draw(w, args[0]); else Reveal(w);
+            if (args.Length > 0) { if (args2 != null && args2.StartsWith("ja")) { Say.Echo = false; Say.Use("ja"); w = new MainWindow(); w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Preset("Switches and aiming lever"), Controls.Preset("Xbox controller")); } else { Say.Echo = false; Say.Use("en"); } Draw(w, args[0]); return 0; }
+            Reveal(w);
 
             // Everything in one file, and back
             {
@@ -430,6 +432,23 @@ namespace MegaJockey
             sent.Clear();
             closeAnd("Cancel"); Check(w.Window.IsVisible && sent.Count == 0, "cancel keeps the window open");
             closeAnd("Save"); Check(!w.Window.IsVisible && sent.Any(m => m[1] == Lights.Save), "save, then close");
+            // Japanese: all that was on the screen above has a line, and every line fits its English
+            var own = new[] { "Racer", "Racer 2", "Space Game", "SpaceGame", "Mech", "x", "y" };
+            foreach (var m in Say.Missing.Where(m => m != m.ToUpperInvariant() && !own.Contains(m))) Check(false, "no Japanese for: " + m);
+            Say.Echo = false; Say.Use("ja"); Say.Missing = null;
+            Check(Say.T("7 of 70 controls seen working.") == "70 個中 7 個の動作を確認しました。" && Say.T("Still to do: Tuner 4, Left pedal.") == "残り：チューナー 4、左ペダル" && Say.T("Chaff: sends nothing") == "Chaff: 何も送らない" && Say.T("Racer 2") == "Racer 2", "said in Japanese");
+            using (var ja = new StreamReader(typeof(Say).Assembly.GetManifestResourceStream("ja.txt")))
+            {
+                var seen = new System.Collections.Generic.HashSet<string>(); Func<string, string> holes = t => string.Concat(System.Text.RegularExpressions.Regex.Matches(t, @"\{#?\d}").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Value.Replace("#", "")).OrderBy(m => m));
+                for (string line; (line = ja.ReadLine()) != null; )
+                {
+                    if (line == "" || line.StartsWith("# ")) continue;
+                    var p = line.Split('\t'); Check(p.Length <= 2 && p[p.Length - 1] != "" && seen.Add(p[0]) && (p.Length == 1 || holes(p[0]) == holes(p[1])), "ja.txt: " + line);
+                }
+            }
+            { var j = new MainWindow(); Check((string)Get<RadioButton>(j, "LightsPage").Content == "ライト" && ((string)Get<Button>(j, "SaveController").Content) == "保存", "the window in Japanese"); j.CloseTray(); }
+            Say.Use("en"); Check(Say.T("Save") == "Save", "and in English");
+            if (Environment.GetEnvironmentVariable("PANEL_MISSING") != null) File.WriteAllLines(Environment.GetEnvironmentVariable("PANEL_MISSING"), Say.Missing.OrderBy(s => s).ToArray());
             Console.WriteLine("{0} panel checks, {1} failed", checks, fails);
             return fails == 0 ? 0 : 1;
         }
@@ -513,6 +532,7 @@ namespace MegaJockey
             if (args2 == "settings") { Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Get<RadioButton>(w, "SettingsPage").IsChecked = true; w.ShowReleased(new Version(99, 0, 0), true); }
             if (args2 == "blue") { Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "Glow").SelectedIndex = 2; Get<RadioButton>(w, "LightsPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 != null && args2.StartsWith("guide")) { w.StartGuide(); for (int i = 1; i < args2[5] - '0'; i++) Get<Button>(w, i == 3 ? "GuideNo" : "GuideYes").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowStatus(s); }
+            if (args2 != null && args2.StartsWith("ja")) Get<RadioButton>(w, new[] { "LightsPage", "ControlsPage", "SettingsPage", "TestPage", "GamesPage" }[args2[2] - '0']).IsChecked = true;
             if (args2 == "narrow") { w.Window.Width = 1080; w.Window.Height = 640; w.ShowStatus(s); }
             if (args2 == "large") { w.UseSettings(new GameSettings { TextSize = 130 }); Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "TextSize").SelectedIndex = 1; Get<RadioButton>(w, "TestPage").IsChecked = true; }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }
@@ -538,7 +558,7 @@ namespace MegaJockey
         static void Save(MainWindow w, FrameworkElement content, string file)
         {
             w.Window.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            var bmp = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            double z = ((content.LayoutTransform ?? Transform.Identity).Value.M11); var bmp = new RenderTargetBitmap((int)(content.ActualWidth * z), (int)(content.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
             var back = new DrawingVisual();
             using (var d = back.RenderOpen()) d.DrawRectangle(w.Window.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
             bmp.Render(back); bmp.Render(content);

@@ -57,10 +57,10 @@ namespace MegaJockey
         {
             Show(Get<Border>("ControlsBar"), editing != null || remap);
             Get<Border>("ControlsBar").Background = editing != null ? ForGame : NotUsedYet;
-            Get<TextBlock>("ControlsBarText").Text = editing != null ? "These are the controls for " + editing.Title + ". Your usual ones stay as they are."
-                : ready ? "The controller is not using these yet." : "Connect the controller to use these.";
-            Get<Button>("ControlsBarYes").Content = editing != null ? "Done" : "Use them now";
-            Get<Button>("ControlsBarNo").Content = editing != null ? "Cancel" : "Undo";
+            Get<TextBlock>("ControlsBarText").Text = Say.T(editing != null ? "These are the controls for " + editing.Title + ". Your usual ones stay as they are."
+                : ready ? "The controller is not using these yet." : "Connect the controller to use these.");
+            Get<Button>("ControlsBarYes").Content = Say.T(editing != null ? "Done" : "Use them now");
+            Get<Button>("ControlsBarNo").Content = Say.T(editing != null ? "Cancel" : "Undo");
             Get<Button>("ControlsBarYes").IsEnabled = editing != null || ready;
         }
 
@@ -72,7 +72,7 @@ namespace MegaJockey
             Action<string, IEnumerable<int>> group = (title, members) =>
             {
                 var all = members.ToList();
-                var head = new ListBoxItem { Content = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 12 }, Focusable = false, Cursor = Cursors.Hand };
+                var head = new ListBoxItem { Content = new TextBlock { Text = Say.T(title), FontWeight = FontWeights.SemiBold, FontSize = 12 }, Focusable = false, Cursor = Cursors.Hand };
                 head.Template = HeadTemplate();
                 head.PreviewMouseLeftButtonDown += (o, e) => { SelectRows(all); e.Handled = true; };
                 list.Items.Add(head); rows.Add(-1);
@@ -83,7 +83,7 @@ namespace MegaJockey
                     DockPanel.SetDock(sends, Dock.Right);
                     line.Children.Add(sends);
                     line.Children.Add(new TextBlock { Text = RowName(m), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
-                    items[m] = new ListBoxItem { Content = line, ToolTip = RowName(m) };
+                    items[m] = new ListBoxItem { Content = line, ToolTip = Say.T(RowName(m)) };
                     list.Items.Add(items[m]); rows.Add(m);
                 }
             };
@@ -106,6 +106,7 @@ namespace MegaJockey
             BuildTest();
             BuildSettings();
             BuildGuide();
+            foreach (var b in new[] { megaBlocks, testBlocks, lightBlocks }) b.Move(new Status()); // at rest until the controller says more
             list.SelectionChanged += (o, e) => { if (!filling) { slot = -1; Refresh(); } };
             SelectRows(new[] { AxisRow });
 
@@ -128,13 +129,13 @@ namespace MegaJockey
             kinds.SelectionChanged += (o, e) => { if (!filling && kinds.SelectedIndex >= 0) SetSends(Kinds(PickedAxes().Count > 0)[kinds.SelectedIndex]); };
             var code = Get<ComboBox>("Code");
             code.SelectionChanged += (o, e) => { if (!filling && code.SelectedIndex >= 0) SetCode(code.SelectedIndex); };
-            foreach (var n in new[] { "For as long as it is on", "One tap when it goes on", "One tap when it goes on or off" }) Get<ComboBox>("When").Items.Add(n);
+            foreach (var n in new[] { "For as long as it is on", "One tap when it goes on", "One tap when it goes on or off" }) Get<ComboBox>("When").Items.Add(Say.T(n));
             Edit<ComboBox>("When", c => c.SelectionChanged += (o, e) => { if (!filling && c.SelectedIndex >= 0) { foreach (int i in PickedButtons()) Btn[i].When = (When)c.SelectedIndex; Refresh(); } });
             foreach (var n in new[] { "LowKey", "HighKey" })
             {
                 var c = Get<ComboBox>(n); bool low = n == "LowKey";
-                c.Items.Add("nothing");
-                foreach (var k in Controls.Keys) c.Items.Add(k.Name);
+                c.Items.Add(Say.T("nothing"));
+                foreach (var k in Controls.Keys) c.Items.Add(Say.T(k.Name));
                 c.SelectionChanged += (o, e) => { if (!filling && c.SelectedIndex >= 0) SetAxisKey(low, c.SelectedIndex == 0 ? 0 : Controls.Keys[c.SelectedIndex - 1].Usage); };
             }
             var level = Get<Slider>("KeyLevel");
@@ -163,8 +164,8 @@ namespace MegaJockey
         void Catch(Button b, Action<int> set)
         {
             bool waiting = false;
-            Action done = () => { waiting = false; b.Content = "Press a key"; };
-            b.Click += (o, e) => { waiting = true; b.Content = "Waiting…"; b.Focus(); };
+            Action done = () => { waiting = false; b.Content = Say.T("Press a key"); };
+            b.Click += (o, e) => { waiting = true; b.Content = Say.T("Waiting…"); b.Focus(); };
             b.LostKeyboardFocus += (o, e) => done();
             b.PreviewKeyDown += (o, e) =>
             {
@@ -242,9 +243,9 @@ namespace MegaJockey
 
         static void Fill(ComboBox c, IList<string> names)
         {
-            if (c.Items.Count == names.Count && names.Count > 0 && c.Items.Cast<object>().SequenceEqual(names)) return;
+            if (c.Items.Count == names.Count && names.Count > 0 && c.Items.Cast<object>().SequenceEqual(names.Select(Say.T))) return;
             c.Items.Clear();
-            foreach (var n in names) c.Items.Add(n);
+            foreach (var n in names) c.Items.Add(Say.T(n));
         }
 
         /// <summary>-1 if the values differ, which shows as nothing chosen.</summary>
@@ -260,23 +261,23 @@ namespace MegaJockey
             if (controls.Shift < 0) second = false;
             Show(Get<StackPanel>("SetBox"), controls.Shift >= 0);
             Get<RadioButton>(second ? "SecondSet" : "FirstSet").IsChecked = true;
-            for (int i = 0; i < Controls.Count; i++) sendsText[i].Text = i == controls.Shift ? "second set" : i == controls.MouseSwitch ? "mouse on/off" : i >= Controls.FirstGear && MovesOf(i).Way == DialWay.Moves ? "each move" : controls.Describe(Btn[i]);
-            for (int i = 0; i < Controls.AxisCount; i++) sendsText[AxisRow + i].Text = Controls.DescribeAxis(i, Axs[i]);
-            for (int i = 0; i < items.Length; i++) AutomationProperties.SetName(items[i], RowName(i) + ", " + sendsText[i].Text);
+            for (int i = 0; i < Controls.Count; i++) sendsText[i].Text = Say.T(i == controls.Shift ? "second set" : i == controls.MouseSwitch ? "mouse on/off" : i >= Controls.FirstGear && MovesOf(i).Way == DialWay.Moves ? "each move" : controls.Describe(Btn[i]));
+            for (int i = 0; i < Controls.AxisCount; i++) sendsText[AxisRow + i].Text = Say.T(Controls.DescribeAxis(i, Axs[i]));
+            for (int i = 0; i < items.Length; i++) AutomationProperties.SetName(items[i], Say.T(RowName(i) + ", " + sendsText[i].Text));
 
             var picked = Picked().ToList();
             var buttons = PickedButtons();
             var axes = PickedAxes();
             bool any = picked.Count > 0;
-            Get<TextBlock>("ControlTitle").Text = !any ? "No control selected" : picked.Count == 1 ? RowName(picked[0]) : (buttons.Count > 0 ? buttons.Count : axes.Count) + " controls";
+            Get<TextBlock>("ControlTitle").Text = Say.T(!any ? "No control selected" : picked.Count == 1 ? RowName(picked[0]) : (buttons.Count > 0 ? buttons.Count : axes.Count) + " controls");
             bool stays = buttons.Count > 0 && buttons.All(i => i >= Controls.FirstSwitch);
             bool dpad = buttons.Any(i => Btn[i].Sends == Sends.Gamepad && Btn[i].Code >= Controls.DPadUp && Btn[i].Code <= Controls.DPadRight);
             bool moves = buttons.Any(i => i >= Controls.FirstGear && MovesOf(i).Way == DialWay.Moves), switches = buttons.Any(Switches);
             string note = switches ? "This one " + (buttons.Contains(controls.Shift) ? "brings in the second set" : "switches the mouse on and off") + ", so it sends nothing itself. Change that further down."
                 : moves ? "Sent at each move instead. Change that under " + (buttons.Any(i => i < Controls.FirstTuner) ? "Gear lever" : "Tuner") + " below."
                 : dpad ? "A D-pad can't hold up and down, or left and right, at the same time." : stays ? "This stays on by itself, so a tap is usually better than holding a key down." : "";
-            if (!any && slot >= 0) { Get<TextBlock>("ControlTitle").Text = SlotName(slot); note = "Nothing sends this yet."; }
-            Get<TextBlock>("ControlNote").Text = note;
+            if (!any && slot >= 0) { Get<TextBlock>("ControlTitle").Text = Say.T(SlotName(slot)); note = "Nothing sends this yet."; }
+            Get<TextBlock>("ControlNote").Text = Say.T(note);
             Show(Get<TextBlock>("ControlNote"), note != "");
             var kinds = Get<ComboBox>("Sends");
             var kindList = Kinds(axes.Count > 0);
@@ -292,14 +293,14 @@ namespace MegaJockey
             var code = Get<ComboBox>("Code");
             if (one && buttons.Count > 0 && sends != Sends.Nothing && sends != Sends.Same)
             {
-                Get<TextBlock>("CodeLabel").Text = sends == Sends.Key ? "Which key" : sends == Sends.Macro ? "Which macro" : sends == Sends.Mouse ? "What it does" : "Which button";
+                Get<TextBlock>("CodeLabel").Text = Say.T(sends == Sends.Key ? "Which key" : sends == Sends.Macro ? "Which macro" : sends == Sends.Mouse ? "What it does" : "Which button");
                 Fill(code, CodeNames(sends, true));
                 int c = Common(buttons.Select(i => Btn[i].Code));
                 code.SelectedIndex = c < 0 ? -1 : CodeIndex(sends, c);
             }
             else if (one && axes.Count > 0 && (sends == Sends.Gamepad || sends == Sends.Mouse))
             {
-                Get<TextBlock>("CodeLabel").Text = sends == Sends.Mouse ? "Moves" : "Which one";
+                Get<TextBlock>("CodeLabel").Text = Say.T(sends == Sends.Mouse ? "Moves" : "Which one");
                 Fill(code, sends == Sends.Mouse ? Controls.MouseAxes : Controls.PadAxes);
                 code.SelectedIndex = Common(axes.Select(i => Axs[i].A));
             }
@@ -311,16 +312,16 @@ namespace MegaJockey
             Show(Get<CheckBox>("Reversed"), one && axes.Count > 0 && (sends == Sends.Gamepad || sends == Sends.Mouse));
             if (axisKeys)
             {
-                Get<TextBlock>("LowLabel").Text = LowNames[axes[0]]; Get<TextBlock>("HighLabel").Text = HighNames[axes[0]];
+                Get<TextBlock>("LowLabel").Text = Say.T(LowNames[axes[0]]); Get<TextBlock>("HighLabel").Text = Say.T(HighNames[axes[0]]);
                 Func<int, int> item = u => u < 0 ? -1 : u == 0 ? 0 : Controls.KeyIndex(u) + 1;
                 Get<ComboBox>("LowKey").SelectedIndex = item(Common(axes.Select(i => Axs[i].A)));
                 Get<ComboBox>("HighKey").SelectedIndex = item(Common(axes.Select(i => Axs[i].B)));
                 Get<Slider>("KeyLevel").Value = Axs[axes[0]].Level;
-                Get<TextBlock>("LevelText").Text = Axs[axes[0]].Level + "% of the way";
+                Get<TextBlock>("LevelText").Text = Say.T(Axs[axes[0]].Level + "% of the way");
             }
             if (axes.Count > 0) Get<CheckBox>("Reversed").IsChecked = axes.All(i => Axs[i].Reversed);
             Get<CheckBox>("HideJoystick").IsChecked = controls.HideJoystick;
-            Get<TextBlock>("DevicesText").Text = "Windows sees " + controls.Devices() + "." + (controls.Any(Sends.Gamepad) && !separatePad ? " Some games list the Xbox controller a second time, as a plain gamepad." : "");
+            Get<TextBlock>("DevicesText").Text = Say.T("Windows sees " + controls.Devices() + "." + (controls.Any(Sends.Gamepad) && !separatePad ? " Some games list the Xbox controller a second time, as a plain gamepad." : ""));
             RefreshExtras(one, sends, buttons, axes);
             RefreshPictures();
             RefreshShow();
@@ -375,7 +376,7 @@ namespace MegaJockey
             var bar = Get<Border>("Waiting");
             if ((bar.Visibility == Visibility.Visible) == (text != null) && (text == null || Get<TextBlock>("WaitingText").Text == text)) return;
             Show(bar, text != null);
-            if (text != null) Get<TextBlock>("WaitingText").Text = text;
+            if (text != null) Get<TextBlock>("WaitingText").Text = Say.T(text);
         }
     }
 }

@@ -221,15 +221,15 @@ namespace MegaJockey
             {
                 var g = settings.Games[i]; var item = (ListBoxItem)list.Items[i];
                 bool active = g.Program == settings.Active;
-                item.Content = g.Title + (g.Title == g.Program ? "" : "   (" + g.Program + ".exe)") + (active ? "   in use now" : "");
+                item.Content = g.Title + (g.Title == g.Program ? "" : "   (" + g.Program + ".exe)") + (active ? "   " + Say.T("in use now") : "");
                 item.Tag = active ? "on" : null;
             }
             if (at < 0 && settings.Games.Count > 0) at = 0;
             list.SelectedIndex = Math.Min(at, settings.Games.Count - 1);
             Show(Get<TextBlock>("NoGames"), settings.Games.Count == 0);
             var now = PickedGame;
-            Get<TextBlock>("GameTitle").Text = now == null ? "No game selected" : now.Title;
-            Get<TextBlock>("GameNote").Text = now == null ? "" : now.Program == settings.Active ? "In use now. What you change on the other pages belongs to this game until you quit it. If the game does not notice the controller, start it again." : "Comes on by itself when " + now.Program + ".exe runs.";
+            Get<TextBlock>("GameTitle").Text = Say.T(now == null ? "No game selected" : now.Title);
+            Get<TextBlock>("GameNote").Text = Say.T(now == null ? "" : now.Program == settings.Active ? "In use now. What you change on the other pages belongs to this game until you quit it. If the game does not notice the controller, start it again." : "Comes on by itself when " + now.Program + ".exe runs.");
             Show(Get<StackPanel>("GameBox"), now != null);
             if (now == null) return;
             Remember(now);
@@ -280,8 +280,8 @@ namespace MegaJockey
                 if (waitingFor != name)
                 {
                     string text = "Save or undo your changes to change over" + (want == null ? " to your usual controls." : " to the controls for " + want.Title + ".");
-                    Get<TextBlock>("Message").Text = text;
-                    if (tray != null && tray.Visible) tray.ShowBalloonTip(5000, "Mega Jockey Panel", text, Forms.ToolTipIcon.None);
+                    Get<TextBlock>("Message").Text = Say.T(text);
+                    if (tray != null && tray.Visible) tray.ShowBalloonTip(5000, "Mega Jockey Panel", Say.T(text), Forms.ToolTipIcon.None);
                 }
                 waitingFor = name;
                 return;
@@ -347,10 +347,10 @@ namespace MegaJockey
         {
             if (tray != null) { tray.Visible = true; return; }
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Open Mega Jockey Panel", null, (o, e) => Reopen());
+            menu.Items.Add(Say.T("Open Mega Jockey Panel"), null, (o, e) => Reopen());
             trayMode = menu.Items.Add("", null, (o, e) => SwitchMode(state == LinkState.RawMode));
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Quit", null, (o, e) => Quit());
+            menu.Items.Add(Say.T("Quit"), null, (o, e) => Quit());
             using (var icon = typeof(MainWindow).Assembly.GetManifestResourceStream("app.ico")) tray = new Forms.NotifyIcon { Icon = new System.Drawing.Icon(icon), ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (o, e) => { if (e.Button == Forms.MouseButtons.Left) Reopen(); };
             tray.BalloonTipClicked += (o, e) => Reopen();
@@ -365,8 +365,10 @@ namespace MegaJockey
             var g = ActiveGame;
             string text = "Mega Jockey: " + (state == LinkState.RawMode ? "Steelbound / xemu" : state != LinkState.Ready ? "not connected" : g != null ? g.Title : "ready");
             if (text.Length > 63) text = text.Substring(0, 62) + "…"; // all that Windows takes
+            text = Say.T(text);
             if (tray.Text != text) tray.Text = text;
             string mode = state == LinkState.RawMode ? "Back to games" : "Use with Steelbound / xemu";
+            mode = Say.T(mode);
             if (trayMode.Text != mode) trayMode.Text = mode;
             bool can = state == LinkState.RawMode || state == LinkState.Ready;
             if (trayMode.Enabled != can) trayMode.Enabled = can;
@@ -390,7 +392,7 @@ namespace MegaJockey
             if (settings.ToldAboutMinimize) return;
             settings.ToldAboutMinimize = true;
             settings.Save();
-            tray.ShowBalloonTip(5000, "Mega Jockey Panel is here now", "Click its icon to open it again. To quit it, close its window, or right-click the icon.", Forms.ToolTipIcon.None);
+            tray.ShowBalloonTip(5000, Say.T("Mega Jockey Panel is here now"), Say.T("Click its icon to open it again. To quit it, close its window, or right-click the icon."), Forms.ToolTipIcon.None);
         }
 
         /// <summary>From the icon's menu, or for a newer version that is about to start.</summary>

@@ -93,8 +93,8 @@ namespace MegaJockey
                 if (row >= AxisRow) return Write(c, label, 168, ly, 168, 11.5, Unlighted);
                 var name = Write(c, label, lx, ly, lw, 11.5, lamp >= 0 ? Ink : Unlighted, align);
                 if (lamp < 0) { Put(c, new Border { Width = w - 2, Height = h - 2, CornerRadius = new CornerRadius(round ? 40 : 5), BorderThickness = new Thickness(1), BorderBrush = Dim, IsHitTestVisible = false }, x + 1, y + 1); return name; }
-                var b = showLamps[lamp] = new ToggleButton { Width = w, Height = h, Style = (Style)Window.Resources["Lamp"], ToolTip = Controls.Names[row], Background = new SolidColorBrush(Unlit) };
-                AutomationProperties.SetName(b, Controls.Names[row]);
+                var b = showLamps[lamp] = new ToggleButton { Width = w, Height = h, Style = (Style)Window.Resources["Lamp"], ToolTip = Say.T(Controls.Names[row]), Background = new SolidColorBrush(Unlit) };
+                AutomationProperties.SetName(b, Say.T(Controls.Names[row]));
                 lampAt[lamp] = new Rect(x, y - 122, w, h);
                 b.Click += (o, e) =>
                 {
@@ -159,7 +159,7 @@ namespace MegaJockey
                 var old = item.Content as FrameworkElement;
                 if (old != null && look.Equals(old.Tag)) continue;
                 item.Content = Thumbnail(f, i, look);
-                AutomationProperties.SetName(item, "Picture " + (i + 1) + ", " + FrameTime(f.Time) + (f.Fade ? ", fades" : ""));
+                AutomationProperties.SetName(item, Say.T("Picture " + (i + 1) + ", " + FrameTime(f.Time) + (f.Fade ? ", fades" : "")));
             }
             list.SelectedIndex = live.Frames.Count > 0 && !showPlaying ? frame : -1;
             Show(Get<TextBlock>("NoFrames"), live.Frames.Count == 0);
@@ -167,15 +167,15 @@ namespace MegaJockey
             bool ready = state == LinkState.Ready;
             Get<Button>("FrameAdd").IsEnabled = live.Frames.Count < Lights.MaxFrames;
             Get<Button>("ShowPlay").IsEnabled = ready && live.Frames.Count > 0;
-            Get<Button>("ShowPlay").Content = showPlaying ? "Stop" : "Play";
-            Get<TextBlock>("ShowSummary").Text = live.Frames.Count == 0 ? "" : live.Frames.Count + (live.Frames.Count == 1 ? " picture, " : " pictures, ") + FrameTime(live.Frames.Sum(f => f.Time)) + ", then from the start again";
-            Get<TextBlock>("FrameTitle").Text = now == null ? "Your own light show" : showPlaying ? "Playing" : "Picture " + (frame + 1) + " of " + live.Frames.Count;
-            Get<TextBlock>("FrameNote").Text = now == null ? "Made of pictures that follow each other, like a flip book." : "Click the lights you want on.";
+            Get<Button>("ShowPlay").Content = Say.T(showPlaying ? "Stop" : "Play");
+            Get<TextBlock>("ShowSummary").Text = Say.T(live.Frames.Count == 0 ? "" : live.Frames.Count + (live.Frames.Count == 1 ? " picture, " : " pictures, ") + FrameTime(live.Frames.Sum(f => f.Time)) + ", then from the start again");
+            Get<TextBlock>("FrameTitle").Text = Say.T(now == null ? "Your own light show" : showPlaying ? "Playing" : "Picture " + (frame + 1) + " of " + live.Frames.Count);
+            Get<TextBlock>("FrameNote").Text = Say.T(now == null ? "Made of pictures that follow each other, like a flip book." : "Click the lights you want on.");
             Show(Get<StackPanel>("FrameBox"), now != null && !showPlaying);
             if (now == null) { foreach (var b in showLamps) if (b != null) Paint(b, 0); return; }
-            Get<Slider>("FrameLevel").Value = now.Level; Get<TextBlock>("FrameLevelText").Text = now.Level == 1 ? "1 (flickers)" : now.Level.ToString();
+            Get<Slider>("FrameLevel").Value = now.Level; Get<TextBlock>("FrameLevelText").Text = Say.T(now.Level == 1 ? "1 (flickers)" : now.Level.ToString());
             var time = Get<Slider>("FrameTime");
-            time.Maximum = Math.Max(90, now.Time); time.Value = now.Time; Get<TextBlock>("FrameTimeText").Text = FrameTime(now.Time);
+            time.Maximum = Math.Max(90, now.Time); time.Value = now.Time; Get<TextBlock>("FrameTimeText").Text = Say.T(FrameTime(now.Time));
             Get<CheckBox>("FrameFade").IsChecked = now.Fade;
             Get<Button>("FrameLeft").IsEnabled = frame > 0; Get<Button>("FrameRight").IsEnabled = frame < live.Frames.Count - 1;
             if (!showPlaying) for (int i = 0; i < showLamps.Length; i++) if (showLamps[i] != null) Paint(showLamps[i], (now.Lamps >> i & 1) != 0 ? now.Level : 0);
@@ -199,7 +199,7 @@ namespace MegaJockey
             }
             var all = new StackPanel { Tag = look, Margin = new Thickness(-1, -2, -1, 0) };
             all.Children.Add(c);
-            all.Children.Add(new TextBlock { Text = (index + 1) + "   " + FrameTime(f.Time) + (f.Fade ? "   fades" : ""), FontSize = 11, Foreground = Quiet });
+            all.Children.Add(new TextBlock { Text = (index + 1) + "   " + Say.T(FrameTime(f.Time)) + (f.Fade ? "   " + Say.T("fades") : ""), FontSize = 11, Foreground = Quiet });
             return all;
         }
 
