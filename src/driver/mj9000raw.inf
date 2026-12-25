@@ -1,0 +1,38 @@
+;
+; Mega Jockey 9000, raw mode: puts the controller on Microsoft's inbox WinUSB
+; driver, for programs that talk to it directly (Steelbound, xemu passthrough,
+; SBC v3.1). Contains no driver of its own.
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = USBDevice
+ClassGuid   = {88bae032-5a81-49f0-bc3d-a4ff138216d6}
+Provider    = %Provider%
+CatalogFile = mj9000raw.cat
+DriverVer   = ; filled in by build.ps1
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models, NTamd64.10.0...17763
+
+[Models.NTamd64.10.0...17763]
+%DeviceName% = Install, USB\VID_0A7B&PID_D000
+
+[Install.NT]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[Install.NT.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[Install.NT.HW]
+AddReg = Interface_AddReg
+
+; The interface GUID SBC v3.1 and its Zadig setup have always used.
+[Interface_AddReg]
+HKR,, DeviceInterfaceGUIDs, 0x00010000, "{5C2B3F1A-E9B8-4BD6-9D19-8A283B85726E}"
+
+[Strings]
+Provider   = "Mega Jockey 9000 Project"
+DeviceName = "Steel Battalion Controller (raw USB)"

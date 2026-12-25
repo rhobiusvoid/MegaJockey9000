@@ -1,0 +1,20 @@
+# Build output
+/obj/
+/package/
+
+# Signing keys never belong here
+*.pfx
+*.pvk
+*.snk
+*.key
+
+# Personal files and other people's work: games, old drivers, own presets
+/*/
+!/src/
+!/docs/
+!/tests/
+/*.mjlights
+/*.mjcontrols
+*.zip
+*.iso
+*.xbe

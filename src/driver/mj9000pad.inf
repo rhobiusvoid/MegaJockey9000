@@ -1,0 +1,35 @@
+;
+; Mega Jockey 9000, gamepad mode: puts Windows' own XInput filter on the gamepad
+; that the native driver adds when a control is set to send gamepad input, so
+; that games see an Xbox controller. Contains no driver of its own.
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+CatalogFile = mj9000pad.cat
+DriverVer   = ; filled in by build.ps1
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models, NTamd64.10.0...17763
+
+[Models.NTamd64.10.0...17763]
+%DeviceName% = Install, HID\VID_0A7B&UP:0001_U:0005
+
+[Install.NT]
+Include = xinputhid.inf
+Needs   = GIP_Hid
+
+[Install.NT.HW]
+Include = xinputhid.inf
+Needs   = GIP_Hid.HW
+
+[Install.NT.Services]
+Include = xinputhid.inf
+Needs   = GIP_Hid.Services
+
+[Strings]
+Provider   = "Mega Jockey 9000 Project"
+DeviceName = "Steel Battalion Controller (gamepad)"
