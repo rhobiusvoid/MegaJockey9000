@@ -10,8 +10,8 @@ namespace MegaJockey
     enum Does { Flare, Toggle, Steady, Pulse, Dark, Blink, TogglePulse, Invert, PulseHeld }
     enum StepType { Press, Pause, Sweep, Glow, Wave, Flash }
     enum Sweep { Game, Reverse, Scatter }
-    enum Show { Title, Flicker }
-    enum Idle { Nothing, Dark, Wave, Breathe, Flicker }
+    enum Show { Title, Flicker, Radar, Alarm, LowAmmo, Own }
+    enum Idle { Nothing, Dark, Wave, Breathe, Flicker, Radar, Alarm, LowAmmo, Own }
 
     class Step
     {
@@ -21,6 +21,15 @@ namespace MegaJockey
         public Step Clone() { return new Step(Type, Arg, Time); }
     }
 
+    /// <summary>One picture of the user's own light show.</summary>
+    class Frame
+    {
+        public ulong Lamps;                     // bit n = lamp n + 4
+        public int Level = 15, Time = 6;        // 0..15; thirtieths of a second
+        public bool Fade;                       // changes over from the one before
+        public Frame Clone() { return (Frame)MemberwiseClone(); }
+    }
+
     /// <summary>One button's light.</summary>
     class Light
     {
@@ -28,7 +37,7 @@ namespace MegaJockey
         public int Brightness = 15;             // when lit
         public int Dim = -1;                    // when not lit, -1 = as set for all
         public int Attack, Release, Pulse;      // 0 = as set for all
-        public int Follows = -1;                // index into Controls.Names that also works it
+        public int Follows = -1;                // index into Controls.Linkable that also works it
         public Light Clone() { return (Light)MemberwiseClone(); }
     }
 
@@ -36,7 +45,7 @@ namespace MegaJockey
     /// Report layouts are in docs/HID.md; limits mirror sbc_profile_valid().</summary>
     class Lights
     {
-        public const int FirstButton = 3, ButtonCount = 30, MaxSteps = 12;
+        public const int FirstButton = 3, ButtonCount = 30, MaxSteps = 12, MaxFrames = 36, LampCount = 38;
         public const int SettingsLength = 8, ProfileLength = 255;
         public const byte Save = 1, Restart = 2, IdleNow = 4, Skip = 8;
 
@@ -54,8 +63,16 @@ namespace MegaJockey
         /// <summary>The buttons of the combo that switches modes: bit n = Controls.Names[n].</summary>
         public const ulong DefaultCombo = 0x78, ComboAllowed = (1UL << Controls.FirstSwitch) - 1;
         public ulong ComboButtons = DefaultCombo;
-        /// <summary>The combo is not part of a look, so presets and files leave it alone.</summary>
-        public Lights WithComboOf(Lights o) { Combo = o.Combo; ComboButtons = o.ComboButtons; return this; }
+        /// <summary>The user's own light show.</summary>
+        public List<Frame> Frames = new List<Frame>();
+        /// <summary>The combo is not part of a look, so presets and files leave it alone,
+        /// and the user's own show unless they bring one.</summary>
+        public Lights WithOwnOf(Lights o)
+        {
+            Combo = o.Combo; ComboButtons = o.ComboButtons;
+            if (Frames.Count == 0) Frames = o.Frames.Select(f => f.Clone()).ToList();
+            return this;
+        }
         public int Attack = 64, Release = 16, Pulse = 32;
         public int RestartButton = 0;               // index into ButtonNames, -1 = none
         public int IdleMinutes = 0;
@@ -125,6 +142,7 @@ namespace MegaJockey
             var l = (Lights)MemberwiseClone();
             l.Steps = Steps.Select(s => s.Clone()).ToList();
             l.Buttons = Buttons.Select(b => b.Clone()).ToArray();
+            l.Frames = Frames.Select(f => f.Clone()).ToList();
             return l;
         }
 
@@ -138,7 +156,7 @@ namespace MegaJockey
 
         public bool Same(Lights o)
         {
-            return EncodeSettings(0).SequenceEqual(o.EncodeSettings(0)) && EncodeProfile(0).SequenceEqual(o.EncodeProfile(0));
+            return EncodeSettings(0).SequenceEqual(o.EncodeSettings(0)) && EncodeProfile(0).SequenceEqual(o.EncodeProfile(0)) && EncodeShow(0).SequenceEqual(o.EncodeShow(0));
         }
 
         // ---- Reports ----------------------------------------------------
@@ -172,9 +190,28 @@ namespace MegaJockey
             return b;
         }
 
-        public static Lights Decode(byte[] settings, byte[] profile)
+        public byte[] EncodeShow(byte flags)
+        {
+            var b = new byte[3 + 7 * MaxFrames];
+            b[0] = 16; b[1] = flags; b[2] = (byte)Frames.Count;
+            for (int i = 0; i < Frames.Count; i++)
+            {
+                var f = Frames[i];
+                for (int n = 0; n < 5; n++) b[3 + 7 * i + n] = (byte)(f.Lamps >> 8 * n);
+                b[8 + 7 * i] = (byte)(f.Level | (f.Fade ? 16 : 0)); b[9 + 7 * i] = (byte)f.Time;
+            }
+            return b;
+        }
+
+        public static Lights Decode(byte[] settings, byte[] profile, byte[] show = null)
         {
             var l = new Lights();
+            for (int i = 0; show != null && i < Math.Min((int)show[2], MaxFrames); i++)
+            {
+                var f = new Frame { Level = show[8 + 7 * i] & 15, Fade = show[8 + 7 * i] >> 4 != 0, Time = show[9 + 7 * i] };
+                for (int n = 0; n < 5; n++) f.Lamps |= (ulong)show[3 + 7 * i + n] << 8 * n;
+                l.Frames.Add(f);
+            }
             l.Mode = (Mode)settings[2]; l.Pressed = settings[3]; l.IdleLevel = settings[4]; l.Gear = settings[5]; l.Startup = settings[6] != 0; l.Combo = settings[7] == 0;
             ulong combo = 0;
             for (int i = 8; i < 13 && i < settings.Length; i++) combo |= (ulong)settings[i] << 8 * (i - 8);
@@ -204,11 +241,10 @@ namespace MegaJockey
         {
             var buttons = new Dictionary<string, object>();
             for (int i = 0; i < ButtonCount; i++)
-                
             {
                 var l = Buttons[i];
                 buttons[ButtonNames[i]] = new Dictionary<string, object> { { "does", l.Does.ToString() }, { "brightness", l.Brightness }, { "dim", l.Dim },
-                    { "attack", l.Attack }, { "release", l.Release }, { "pulse", l.Pulse }, { "follows", l.Follows < 0 ? "" : Controls.Names[l.Follows] } };
+                    { "attack", l.Attack }, { "release", l.Release }, { "pulse", l.Pulse }, { "follows", l.Follows < 0 ? "" : Controls.Linkable[l.Follows] } };
             }
             var steps = Steps.Select(s =>
             {
@@ -220,12 +256,16 @@ namespace MegaJockey
                 return d;
             }).ToArray();
             return new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
-                { "format", "mega-jockey-lights" }, { "version", 2 }, { "mode", Mode.ToString() },
+                { "format", "mega-jockey-lights" }, { "version", 3 }, { "mode", Mode.ToString() },
                 { "pressed", Pressed }, { "idle", IdleLevel }, { "gear", Gear }, { "startup", Startup }, { "combo", Combo },
                 { "attack", Attack }, { "release", Release }, { "pulse", Pulse },
                 { "restart", RestartButton < 0 ? "" : ButtonNames[RestartButton] },
-                { "idleMinutes", IdleMinutes }, { "idleEffect", IdleEffect.ToString() }, { "steps", steps }, { "buttons", buttons } });
+                { "idleMinutes", IdleMinutes }, { "idleEffect", IdleEffect.ToString() }, { "steps", steps }, { "buttons", buttons },
+                { "show", Frames.Select(f => new Dictionary<string, object> { { "lamps", LampNames.Where((n, i) => n != "" && (f.Lamps >> i & 1) != 0).ToArray() }, { "level", f.Level }, { "fade", f.Fade }, { "time", f.Time } }).ToArray() } });
         }
+
+        /// <summary>The panel's lamps in the driver's order; one place has none.</summary>
+        public static readonly string[] LampNames = ButtonNames.Concat(new[] { "", "Gear R", "Gear N", "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5" }).ToArray();
 
         /// <summary>Reads a file somebody else may have made: anything out of range is an error.</summary>
         public static Lights FromJson(string text)
@@ -235,7 +275,7 @@ namespace MegaJockey
                 var d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
                 if (d == null || !"mega-jockey-lights".Equals(d["format"])) throw new FormatException("This is not a lights file.");
                 int version = Convert.ToInt32(d["version"]);
-                if (version < 1 || version > 2) throw new FormatException("This file was made by a newer version of this program.");
+                if (version < 1 || version > 3) throw new FormatException("This file was made by a newer version of this program.");
                 var l = new Lights
                 {
                     Mode = Enum<Mode>(d["mode"]), Pressed = Int(d["pressed"], 0, 15), IdleLevel = Int(d["idle"], 0, 15), Gear = Int(d["gear"], 0, 15),
@@ -261,9 +301,22 @@ namespace MegaJockey
                     l.Buttons[i].Dim = Int(v["dim"], -1, 15);
                     l.Buttons[i].Attack = Int(v["attack"], 0, 240); l.Buttons[i].Release = Int(v["release"], 0, 240); l.Buttons[i].Pulse = Int(v["pulse"], 0, 240);
                     if ((string)v["follows"] == "") continue;
-                    l.Buttons[i].Follows = Controls.Index((string)v["follows"]);
+                    l.Buttons[i].Follows = Array.IndexOf(Controls.Linkable, (string)v["follows"]);
                     if (l.Buttons[i].Follows < 0) throw new FormatException("Unknown control \"" + v["follows"] + "\".");
                 }
+                if (version < 3) return l;
+                foreach (Dictionary<string, object> f in (object[])d["show"])
+                {
+                    var frame = new Frame { Level = Int(f["level"], 0, 15), Fade = (bool)f["fade"], Time = Int(f["time"], 1, 255) };
+                    foreach (string name in (object[])f["lamps"])
+                    {
+                        int lamp = name == "" ? -1 : Array.IndexOf(LampNames, name);
+                        if (lamp < 0) throw new FormatException("Unknown light \"" + name + "\".");
+                        frame.Lamps |= 1UL << lamp;
+                    }
+                    l.Frames.Add(frame);
+                }
+                if (l.Frames.Count > MaxFrames) throw new FormatException("The light show has more than " + MaxFrames + " pictures.");
                 return l;
             }
             catch (FormatException) { throw; }

@@ -21,6 +21,7 @@ namespace MegaJockey
         public int[] Raw = { 0x8000, 0x8000, 0x8000, 0x8000, 0x8000, 0, 0, 0 };  // as measured, before calibration
         public uint Reports;                // USB reports so far, 4 ms each
         public bool NeedsRestart;           // the controls only take full effect after one
+        public bool SecondSet, MouseOn;     // in use right now
     }
 
     /// <summary>Talks to the driver's control interface on a thread of its own, so
@@ -56,7 +57,7 @@ namespace MegaJockey
             lock (gate)
             {
                 byte[] old;
-                if ((report[0] == 3 || report[0] == 4 || report[0] == 6) && pending.TryGetValue(report[0], out old)) report[1] |= old[1];
+                if ((report[0] == 3 || report[0] == 4 || report[0] == 6 || report[0] == 15 || report[0] == 16) && pending.TryGetValue(report[0], out old)) report[1] |= old[1];
                 pending[report[0]] = report;
             }
         }
@@ -90,7 +91,12 @@ namespace MegaJockey
             foreach (var r in work)
             {
                 bool ok;
-                if (r[0] == 2) { uint n; ok = WriteFile(handle, r, (uint)r.Length, out n, IntPtr.Zero); }
+                if (r[0] == 2 || r[0] == 17 || r[0] == 18)
+                {
+                    var b = new byte[22]; // Windows wants the length of the longest
+                    r.CopyTo(b, 0);
+                    uint n; ok = WriteFile(handle, b, (uint)b.Length, out n, IntPtr.Zero);
+                }
                 else
                 {
                     var b = new byte[FeatureLength];
@@ -126,6 +132,7 @@ namespace MegaJockey
             if (gear < 0 || gear > 0 && gear <= 5) s.Controls |= 1UL << (MegaJockey.Controls.FirstGear + (gear < 0 ? gear + 2 : gear + 1));
             s.Controls |= 1UL << (MegaJockey.Controls.FirstTuner + (b[33] & 15));
             s.NeedsRestart = b[57] != 0;
+            s.SecondSet = (b[58] & 1) != 0; s.MouseOn = (b[58] & 2) != 0;
             for (int lamp = 4; lamp < 42; lamp++) s.Lamps[lamp] = b[35 + lamp / 2 - 2] >> (lamp % 2 * 4) & 15;
             StatusChanged(s);
             return true;
@@ -151,8 +158,14 @@ namespace MegaJockey
                     if (!GetCaps(h, out caps) || caps.UsagePage != 0xFF00) { h.Dispose(); continue; }
                     if (caps.FeatureLength != FeatureLength) { h.Dispose(); old = true; continue; }
                     handle = h;
-                    byte[] settings = Feature(3), profile = Feature(6), map = Feature(8), travel = Feature(4);
-                    if (travel != null && settings != null && profile != null && map != null) { calibration = Calibration.Decode(travel); Loaded(Lights.Decode(settings, profile), Controls.Decode(map), calibration.Clone()); return LinkState.Ready; }
+                    byte[] settings = Feature(3), profile = Feature(6), map = Feature(8), travel = Feature(4), layer = Feature(11), macros = Feature(12), curves = Feature(15), show = Feature(16);
+                    if (travel != null && settings != null && profile != null && map != null && layer != null && macros != null && curves != null && show != null)
+                    {
+                        calibration = Calibration.Decode(travel);
+                        Loaded(Lights.Decode(settings, profile, show), Controls.Decode(map, layer, macros, curves), calibration.Clone());
+                        return LinkState.Ready;
+                    }
+                    old |= map != null && layer == null; // driver 0.4 or older
                     handle.Dispose();
                     handle = null;
                 }

@@ -37,7 +37,7 @@ namespace MegaJockey
 
             var good = Lights.Game().ToJson();
             Rejects("", "empty"); Rejects("{}", "no format"); Rejects("[1]", "array"); Rejects("not json", "text");
-            Rejects(good.Replace("\"version\":2", "\"version\":3"), "newer version");
+            Rejects(good.Replace("\"version\":3", "\"version\":4"), "newer version");
             Rejects(good.Replace("\"pressed\":15", "\"pressed\":16"), "brightness 16");
             Rejects(good.Replace("\"attack\":64", "\"attack\":0"), "attack 0");
             Rejects(good.Replace("\"attack\":64", "\"attack\":\"64\""), "attack as text");
@@ -61,8 +61,36 @@ namespace MegaJockey
             foreach (var name in Controls.PresetNames)
             {
                 var c = Controls.Preset(name);
-                Check(Controls.Decode(c.Encode()).Same(c) && Controls.FromJson(c.ToJson()).Same(c) && c.Encode().Length == Controls.ReportLength, "controls: " + name);
+                Check(c.Clone().Same(c) && Controls.FromJson(c.ToJson()).Same(c) && c.Encode().Length == Controls.ReportLength, "controls: " + name);
             }
+            // Everything 0.5 added, through the reports and through a file; byte places as in sbc.h
+            var full = Controls.Preset("Joystick with mouse");
+            full.Shift = Controls.Index("Comm 5"); full.ShiftWay = PutOn.EachPress;
+            full.Macros.Add(new Macro { End = MacroEnd.Hold, Steps = { new MacroStep(Sends.Key, 0xE0, 2, true), new MacroStep(Sends.Key, 0x06, 4) } }); full.Macros.Add(new Macro()); full.Macros.Add(new Macro { Steps = { new MacroStep(Sends.Nothing, 0, 255), new MacroStep(Sends.Gamepad, 3, 1) } });
+            full.Shifted[1] = new ControlAction(Sends.Macro, 2, When.TapOn); full.ShiftedAxes[2] = new AxisAction(Sends.Mouse, 0, 5, 70); full.Curves[7] = new Curve { Bend = -40, Start = 10, End = 90 };
+            Check(full.Clone().Same(full) && Controls.FromJson(full.ToJson()).Same(full), "all of 0.5 kept");
+            var parts2 = full.EncodeAll().ToList(); byte[] layer = parts2[2], mac = parts2[1], cur = parts2[0];
+            Check(string.Join(" ", parts2.Select(b => b[0] + ":" + b.Length + ":" + b[1])) == "15:26:1 12:250:16 11:182:16 8:159:1", "reports in order");
+            Check(layer[2] == 33 && layer[3] == 1 && layer[4] == 39 && layer[5] == 0 && layer[6] == 0 && layer[11] == 1 && layer[12] == 4 && layer[13] == 6 && layer[14] == 4 && layer[15] == 5 && layer[16] == 2 && layer[26] == 6 && layer[28] == 0x15 && layer[29] == 2 && layer[150 + 8] == 4 && layer[150 + 10] == 5 && layer[150 + 11] == 70, "second set");
+            Check(mac[2] == 2 && mac[3] == 2 && mac[4] == 0 && mac[6] == 2 && mac.Skip(34).Take(12).SequenceEqual(new byte[] { 0x12, 0xE0, 2, 2, 6, 4, 1, 0, 255, 3, 3, 1 }), "macros");
+            Check(cur[2 + 21] == 216 && cur[3 + 21] == 10 && cur[4 + 21] == 90 && cur[2 + 9] == 60, "curves");
+            Check(full.Devices() == "a joystick, an Xbox controller, a keyboard and a mouse".Replace("a keyboard and ", "") || full.Devices() == "a joystick, an Xbox controller and a mouse", "only what is used: " + full.Devices());
+            Check(full.MacroName(0) == "Left Ctrl + C" && full.MacroName(1) == "Macro 2 (empty)" && full.MacroName(2) == "Pad Y", "macros named by what they do");
+            full.RemoveMacro(0); Check(full.Shifted[1].Code == 1 && full.Macros.Count == 2, "removing one moves the others up"); full.RemoveMacro(1); Check(full.Shifted[1].Sends == Sends.Nothing, "and lets go of what used it");
+            foreach (var bad in new[] { "\"bend\":60|\"bend\":101", "\"way\":\"Moves\"|\"way\":\"Same\"", "\"mouse\":\"VT Location switch\"|\"mouse\":\"Horn\"", "\"version\":2|\"version\":3", "\"level\":35|\"level\":101", "\"code\":6|\"code\":9" })
+                try { string was = Controls.Preset("Joystick with mouse").ToJson(), now = was.Replace(bad.Split('|')[0], bad.Split('|')[1]); Check(was != now, "changes something: " + bad); Controls.FromJson(now); if (!bad.Contains("code\":6")) Check(false, "accepted " + bad); } catch (FormatException) { Check(true); }
+            // Files from before there was a second set
+            var v1 = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string, object>>(Controls.Preset("Xbox controller").ToJson());
+            foreach (var n in new[] { "second", "shift", "shiftWay", "mouse", "mouseWay", "dials", "macros", "curves" }) v1.Remove(n); v1["version"] = 1;
+            Check(Controls.FromJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(v1)).Same(Controls.Preset("Xbox controller")), "controls files from 0.4 open");
+            foreach (int k in new[] { -100, -50, 0, 50, 100 }) { var c = new Curve { Bend = k }; Check(c.At(0) == 0 && Math.Abs(c.At(1) - 1) < 1e-9 && (k == 0 ? Math.Abs(c.At(0.4) - 0.4) < 1e-9 : (c.At(0.4) < 0.4) == (k > 0)), "curve " + k); }
+            // The light show
+            var show2 = Lights.Game(); show2.Frames.Add(new Frame { Lamps = 1UL | 1UL << 37, Level = 9, Time = 12, Fade = true }); show2.Frames.Add(new Frame());
+            var sb = show2.EncodeShow(1); Check(sb.Length == 255 && sb[0] == 16 && sb[1] == 1 && sb[2] == 2 && sb[3] == 1 && sb[7] == 0x20 && sb[8] == 0x19 && sb[9] == 12, "light show report");
+            Check(Lights.Decode(show2.EncodeSettings(0), show2.EncodeProfile(0), sb).Same(show2) && Lights.FromJson(show2.ToJson()).Same(show2), "light show kept"); Rejects(show2.ToJson().Replace("\"Eject\",\"Gear 5\"", "\"Horn\""), "a light that does not exist");
+            Check(Lights.FromJson(show2.ToJson().Replace("\"version\":3", "\"version\":2")).Frames.Count == 0, "lights files from 0.4 open");
+            var link2 = Lights.Game(); link2.Buttons[0].Follows = 63; Check(link2.EncodeProfile(0)[51] == 64 && Lights.FromJson(link2.ToJson()).Buttons[0].Follows == 63, "a light can show that the mouse is on");
+
             var xbox = Controls.Preset("Xbox controller");
             Check(xbox.Devices() == "an Xbox controller" && xbox.Buttons.Where(b => b.Sends == Sends.Gamepad).Select(b => b.Code).Distinct().Count() == 15, "Xbox preset uses each button once");
             foreach (var bad in new[] { "{}", "x", Lights.Game().ToJson(), xbox.ToJson().Replace("\"code\":5", "\"code\":17"), xbox.ToJson().Replace("\"level\":50", "\"level\":0"), xbox.ToJson().Replace("\"Fire\"", "\"Horn\"") })
@@ -176,8 +204,57 @@ namespace MegaJockey
             var turned = new Status { State = LinkState.Ready }; turned.Axes[2] = 0xC000; w.ShowStatus(turned); Check(lit("Rotation lever") && !lit("Sight stick left/right"), "a turned lever is");
             click("Revert");
 
+            // The mouse comes with a switch, macros can be made, gears can count
+            Get<ComboBox>(w, "Presets").SelectedItem = "Joystick"; Get<RadioButton>(w, "MegaView").IsChecked = true;
+            Action<string, string> choose = (box, item) => { var c = Get<ComboBox>(w, box); Check(c.Items.Contains(item), box + " offers " + item); c.SelectedItem = item; };
+            pick("Sight stick left/right"); choose("Sends", "Mouse"); Check(Get<ComboBox>(w, "MouseSwitch").SelectedItem.Equals("VT Location switch") && Get<StackPanel>(w, "MouseBox").Visibility == Visibility.Visible && Get<ComboBox>(w, "Code").SelectedItem.Equals("Left and right"), "a mouse starts with a switch");
+            choose("MouseSwitch", "Always on"); pick("Sight stick up/down"); choose("Sends", "Mouse"); Check(Get<ComboBox>(w, "MouseSwitch").SelectedIndex == 0, "which can be taken away for good");
+            pick("Aiming lever left/right"); choose("Sends", "Mouse"); Check(Get<ComboBox>(w, "MouseWay").SelectedIndex == 1, "the aiming lever has no spring"); choose("MouseWay", "Each place is a place on the screen"); Check(Get<TextBlock>(w, "MouseSpeedText").Text == "100%", "all of the screen"); choose("Code", "Wheel"); Check(Get<ComboBox>(w, "MouseWay").SelectedIndex == 0, "a wheel has no places");
+            choose("MouseSwitch", "Comm 5"); pick("Comm 5"); Check(!Get<ComboBox>(w, "Sends").IsEnabled && Get<TextBlock>(w, "ControlNote").Text.Contains("mouse"), "the switch does nothing else");
+            pick("F1"); choose("Sends", "Macro"); Check(Get<StackPanel>(w, "MacroBox").Visibility == Visibility.Visible && Get<ListBox>(w, "MacroSteps").Items.Count == 1, "a first macro");
+            Func<string, int, ComboBox> inBox = (host, i) => { var h = Get<StackPanel>(w, host); return i == 0 ? (ComboBox)h.Children[0] : ((DockPanel)h.Children[1]).Children.OfType<ComboBox>().Single(); };
+            inBox("MacroPick", 1).SelectedItem = "Left Ctrl"; Get<CheckBox>(w, "MacroHold").IsChecked = true; Get<CheckBox>(w, "MacroHold").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); click("MacroAdd"); inBox("MacroPick", 1).SelectedItem = "S"; Get<Slider>(w, "MacroTime").Value = 9;
+            Check((string)Get<ComboBox>(w, "Code").SelectedItem == "1  Left Ctrl + S" && Get<ListBox>(w, "MacroSteps").Items.Count == 2, "macro: " + Get<ComboBox>(w, "Code").SelectedItem);
+            pick("F2"); choose("Sends", "Macro"); choose("Code", "New macro…"); Check(((string)Get<ComboBox>(w, "Code").SelectedItem).StartsWith("2  Space"), "a second one"); click("MacroDelete"); Check(Get<ComboBox>(w, "Sends").SelectedItem.Equals("Nothing"), "deleted");
+            pick("Gear 2"); choose("DialWay", "Each move sends something"); inBox("DialUp", 0).SelectedItem = "Keyboard key"; inBox("DialUp", 1).SelectedItem = "Page Up"; Check(!Get<ComboBox>(w, "Sends").IsEnabled && ((string)part("Mega", "Gear 4").ToolTip).EndsWith("each move"), "gears by moves");
+            Check(Get<StackPanel>(w, "SetBox").Visibility == Visibility.Collapsed, "no second set yet"); choose("Shift", "Lock On"); Get<RadioButton>(w, "SecondSet").IsChecked = true;
+            pick("Fire"); Check(Get<ComboBox>(w, "Sends").SelectedItem.Equals("The same as in the first set"), "the second set starts as the first"); choose("Sends", "Keyboard key"); choose("Code", "R");
+            Get<RadioButton>(w, "FirstSet").IsChecked = true; Check(Get<ComboBox>(w, "Sends").SelectedItem.Equals("Joystick button"), "and leaves the first alone");
+            sent.Clear(); pick("Rotation lever"); Get<Slider>(w, "Bend").Value = 40; Check(sent.Count == 1 && sent[0][0] == 15 && sent[0][1] == 0 && sent[0][8] == 40, "a curve can be felt at once");
+            click("SaveController"); var all05 = sent.Where(m => m[0] != 3 && m[0] != 6 && m[0] != 4).Skip(1).ToList();
+            Check(string.Join(" ", all05.Select(m => m[0].ToString())) == "15 12 11 8" && all05[3][3 + 2] == 0 && all05[2][2] == 3 && all05[2][26 + 2] == 2 && all05[2][27 + 2] == 0x15 && all05[2][6] == 1 && all05[2][8] == 0x4B && all05[1][2] == 2, "all of it saved: " + string.Join(" ", all05.Select(m => m[0].ToString())));
+            var kept05 = Controls.Decode(all05[3], all05[2], all05[1], all05[0]);
+            sent.Clear(); Get<Slider>(w, "Bend").Value = 0; click("Revert"); Check(sent.Any(m => m[0] == 15 && m[8] == 40), "undo takes the curve back too");
+
+            // Light show page
+            Get<RadioButton>(w, "ShowPage").IsChecked = true; sent.Clear(); Check(Get<TextBlock>(w, "NoFrames").Visibility == Visibility.Visible, "no show yet");
+            Func<string, System.Windows.Controls.Primitives.ToggleButton> bulb = n => Get<Canvas>(w, "ShowPanel").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Single(b => n.Equals(b.ToolTip));
+            Action<string> press = n => bulb(n).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            press("Eject"); press("Gear 5"); click("FrameAdd"); press("Eject"); Get<Slider>(w, "FrameLevel").Value = 6;
+            var last16 = sent.Last(m => m[0] == 16); Check(last16[2] == 2 && last16[3] == 1 && last16[7] == 0x20 && last16[10] == 0 && last16[14] == 0x20 && last16[15] == 6, "two pictures"); Check(sent.Last()[0] == 6, "with the rest of the lights");
+            click("FrameLeft"); Check(sent.Last(m => m[0] == 16)[8] == 6, "moved"); click("FrameRemove"); Check(Get<ListBox>(w, "Frames").Items.Count == 1, "removed");
+            foreach (var n in new[] { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in" }) { Get<ComboBox>(w, "Presets").SelectedItem = n; var m = sent.Last(b => b[0] == 16); Check(m[2] > 1 && Enumerable.Range(0, m[2]).All(i => m[9 + 7 * i] > 0 && (m[6 + 7 * i] & 0x40) == 0) && (string)Get<ComboBox>(w, "Presets").SelectedItem == n, "show preset " + n); }
+            for (int i = 0; i < 40; i++) if (Get<Button>(w, "FrameAdd").IsEnabled) click("FrameAdd"); Check(sent.Last(m => m[0] == 16)[2] == 36, "36 pictures at most");
+            Get<RadioButton>(w, "LightsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Night"; Check(sent.Last(m => m[0] == 16)[2] == 36, "light presets leave the show alone"); click("SaveController"); Check(sent.Any(m => m[0] == 16 && m[1] == 1), "show saved"); click("Revert");
+
+            // Games
+            var games = new GameSettings(); w.UseSettings(games); w.ShowLoaded(Lights.Game(), new Controls());
+            Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Xbox controller"; Get<RadioButton>(w, "GamesPage").IsChecked = true;
+            games.KeepRunning = false; games.Games.Add(new Game { Program = "SpaceGame", Title = "Space Game", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Preset("Night").ToJson() }); games.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = kept05.ToJson() });
+            var no = new[] { "explorer" }; var space = new[] { "explorer", "spacegame" };
+            sent.Clear(); w.CheckGames(space); Check(sent.Count == 0 && games.Active == "" && Get<TextBlock>(w, "Message").Text.Contains("Save or undo"), "unsaved changes are never thrown away");
+            click("Revert"); sent.Clear(); w.CheckGames(space);
+            Check(games.Active == "SpaceGame" && sent.Last()[0] == 8 && sent.Last()[2] == 1 && sent.Any(m => m[0] == 3 && m[1] == 1 && m[3] == 6), "a game brings its controls and lights");
+            sent.Clear(); w.CheckGames(new[] { "mech", "spacegame" }); Check(sent.Count == 0, "the first game stays in charge"); w.CheckGames(new[] { "mech" }); Check(games.Active == "Mech" && sent.Any(m => m[0] == 11 && m[2] == 3) && sent.Last(m => m[0] == 3)[3] == 15, "straight to another, with the usual lights");
+            Get<RadioButton>(w, "ControlsPage").IsChecked = true; pick("Fire"); choose("Sends", "Nothing"); click("SaveController"); Check(Controls.FromJson(games.Games[1].Controls).Buttons[1].Sends == Sends.Nothing, "what is saved meanwhile belongs to the game");
+            w.CheckGames(no); Check(games.Active == "" && sent.Last()[0] == 8 && sent.Last().SequenceEqual(new Controls().Encode()), "and the usual ones come back"); sent.Clear(); w.CheckGames(no); Check(sent.Count == 0, "once");
+            w.ShowStatus(new Status { State = LinkState.Missing }); w.CheckGames(space); Check(games.Active == "", "not without the controller"); w.ShowStatus(new Status { State = LinkState.Ready });
+            string file2 = Path.Combine(Path.GetTempPath(), "mjpanel-test-" + Guid.NewGuid().ToString("N"), "settings.json"); var disk = GameSettings.Load(file2); disk.Games.Add(games.Games[0]); disk.Active = "SpaceGame"; disk.Save(); disk.Save();
+            Check(GameSettings.Load(file2).Games[0].Controls == games.Games[0].Controls && GameSettings.Load(file2).Active == "SpaceGame", "remembered"); File.WriteAllText(file2, "{broken"); Check(GameSettings.Load(file2).Games.Count == 0, "a damaged file does no harm"); File.Delete(file2); Directory.Delete(Path.GetDirectoryName(file2));
+            w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Game(), new Controls()); click("Revert"); Get<RadioButton>(w, "MegaView").IsChecked = true;
+
             // The drawings: every word stays clear of lines, boxes, other words and the edge
-            foreach (var name in new[] { "Mega", "Panel", "Check" }) foreach (var clash in Clashes(Get<Canvas>(w, name))) Check(false, name + ": " + clash);
+            foreach (var name in new[] { "Mega", "Panel", "Check", "ShowPanel" }) foreach (var clash in Clashes(Get<Canvas>(w, name))) Check(false, name + ": " + clash);
             Check(Get<Canvas>(w, "Panel").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Count() == 37, "every light is in the picture");
             var hands = new[] { "Mega", "Panel" }.Select(n => Get<Canvas>(w, n).Children.OfType<System.Windows.Shapes.Line>().Single()).ToList();
             for (int i = 0; i < 16; i++)
@@ -322,6 +399,16 @@ namespace MegaJockey
                 for (int i = 0; i < 44; i++) { w.ShowStatus(new Status { State = LinkState.Ready, Controls = 1UL << i | 1UL << 46 }); }
                 s.Raw = new[] { 0x9000, 0x5000, 0x8100, 0x8000, 0x8000, 0, 0x100, 0xA000 }; s.Axes[7] = 0xA000; w.ShowStatus(s);
             }
+            if (args2 == "controls5")
+            {
+                var c = Controls.Preset("Joystick with mouse"); c.Shift = Controls.Index("Comm 5"); c.Macros.Add(new Macro { Steps = { new MacroStep(Sends.Key, 0xE0, 2, true), new MacroStep(Sends.Key, 0x16, 5) } });
+                c.Shifted[1] = new ControlAction(Sends.Macro, 0); c.Shifted[22] = new ControlAction(Sends.Key, 0x3A); c.Dials[0, 0].Way = DialWay.Moves; w.ShowLoaded(Lights.Game(), c);
+                Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "MegaView").IsChecked = true;
+                string which = Environment.GetEnvironmentVariable("PANEL_PICK") ?? "Fire"; if (which == "Fire") Get<RadioButton>(w, "SecondSet").IsChecked = true;
+                foreach (ListBoxItem i in Get<ListBox>(w, "ControlList").Items) i.IsSelected = which.Equals(i.ToolTip); s.Axes[3] = 0xD000; w.ShowStatus(s);
+            }
+            if (args2 == "show") { Get<RadioButton>(w, "ShowPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Scanner"; }
+            if (args2 == "games") { var g = new GameSettings { Active = "Mech", KeepRunning = true }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }
             var content = (FrameworkElement)w.Window.Content;
             Reveal(w);

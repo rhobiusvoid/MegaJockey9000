@@ -367,6 +367,81 @@ static int cmd_lightshow(void)
     return ok ? 0 : fail("The driver rejected a light update");
 }
 
+/* Reports for outputs are as long as the longest one. */
+static int output(HANDLE h, const UINT8 *report, size_t len)
+{
+    UINT8 b[SBC_HID_LAMPS_LEN] = {0};
+    DWORD n;
+    memcpy(b, report, len);
+    return WriteFile(h, b, sizeof(b), &n, NULL);
+}
+
+static const char *const gear_names[7] = { "Gear R", "Gear N", "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5" };
+
+/* mjctl light "Comm 1,Comm 2" 15 blink 5: single lamps, on top of everything else. */
+static int cmd_light(int argc, char **argv)
+{
+    UINT8 r[SBC_HID_LIGHT_LEN] = { SBC_HID_ID_LIGHT, 30, SBC_LAMP_MAX };
+    UINT64 lamps = 0;
+    HANDLE h;
+    char *name, *next;
+    int i, ok;
+    if (argc < 1) goto usage;
+    for (name = strtok_s(argv[0], ",", &next); name; name = strtok_s(NULL, ",", &next)) {
+        while (*name == ' ') name++;
+        for (i = 0; i < SBC_LAMP_BUTTONS; i++) if (!_stricmp(name, sbc_button_names[SBC_BTN_EJECT + i])) lamps |= 1ULL << i;
+        for (i = 0; i < 7; i++) if (!_stricmp(name, gear_names[i])) lamps |= 1ULL << (SBC_LAMP_GEAR_R - SBC_LAMP_FIRST + i);
+        if (!_stricmp(name, "all")) lamps = (1ULL << SBC_PANEL_LAMPS) - 1;
+        else if (!lamps) { fprintf(stderr, "There is no light called \"%s\". Their names: mjctl light names\n", name); if (_stricmp(name, "names")) return 2; }
+    }
+    if (!_stricmp(argv[0], "names")) {
+        for (i = 0; i < SBC_LAMP_BUTTONS; i++) printf("%s\n", sbc_button_names[SBC_BTN_EJECT + i]);
+        for (i = 0; i < 7; i++) printf("%s\n", gear_names[i]);
+        return 0;
+    }
+    for (i = 1; i < argc; i++) {
+        char *end;
+        double v = strtod(argv[i], &end);
+        if (!_stricmp(argv[i], "blink"))        r[2] = (UINT8)((r[2] & 15) | SBC_GUEST_BLINK << 4);
+        else if (!_stricmp(argv[i], "pulse"))   r[2] = (UINT8)((r[2] & 15) | SBC_GUEST_PULSE << 4);
+        else if (!_stricmp(argv[i], "forever")) r[1] = SBC_HOLD_FOREVER;
+        else if (!_stricmp(argv[i], "release")) r[1] = SBC_HOLD_RELEASE;
+        else if (end != argv[i] && !_stricmp(end, "s") && v >= 0.1 && v <= 25) r[1] = (UINT8)(v * 10 + 0.5);
+        else if (level(argv[i], &r[2])) ;
+        else goto usage;
+    }
+    for (i = 0; i < 5; i++) r[3 + i] = (UINT8)(lamps >> 8 * i);
+    h = need_control();
+    if (h == INVALID_HANDLE_VALUE) return 1;
+    ok = output(h, r, sizeof(r));
+    CloseHandle(h);
+    return ok ? 0 : fail("The driver rejected the light");
+usage:
+    fprintf(stderr, "Usage: mjctl light NAMES [0-15] [blink|pulse] [SECONDSs|forever|release]\n"
+                    "       mjctl light names\n"
+                    "Example: mjctl light \"Comm 1,Comm 2\" 15 blink 5s\n");
+    return 2;
+}
+
+static int cmd_play(int argc, char **argv)
+{
+    static const char *const names[SBC_WAVE_COUNT] = { "title", "flicker", "radar", "alarm", "ammo", "own" };
+    UINT8 r[SBC_HID_PLAY_LEN] = { SBC_HID_ID_PLAY, 30, 0 };
+    HANDLE h;
+    int i, found = 0, ok;
+    if (argc >= 1) {
+        for (i = 0; i < SBC_WAVE_COUNT; i++) if (!_stricmp(argv[0], names[i])) { r[2] = (UINT8)i; found = 1; }
+        if (!_stricmp(argv[0], "stop")) { r[1] = SBC_HOLD_RELEASE; found = 1; }
+    }
+    if (argc >= 2) { double v = atof(argv[1]); if (v < 0.1 || v > 25) found = 0; else r[1] = (UINT8)(v * 10 + 0.5); }
+    if (!found) { fprintf(stderr, "Usage: mjctl play title|flicker|radar|alarm|ammo|own|stop [seconds, up to 25]\n"); return 2; }
+    h = need_control();
+    if (h == INVALID_HANDLE_VALUE) return 1;
+    ok = output(h, r, sizeof(r));
+    CloseHandle(h);
+    return ok ? 0 : fail("The driver rejected the light show");
+}
+
 static int cmd_monitor(void)
 {
     SBC_STATE s, last = {0};
@@ -631,6 +706,8 @@ int main(int argc, char **argv)
     if (!strcmp(c, "restart"))   { if (usb_cycle()) return 0; return fail("Could not restart the controller"); }
     if (!strcmp(c, "lights"))    return cmd_lights(argc - 2, argv + 2);
     if (!strcmp(c, "lightshow")) return cmd_lightshow();
+    if (!strcmp(c, "light"))     return cmd_light(argc - 2, argv + 2);
+    if (!strcmp(c, "play"))      return cmd_play(argc - 2, argv + 2);
     if (!strcmp(c, "monitor"))   return cmd_monitor();
     if (!strcmp(c, "calibrate")) return cmd_calibrate(argc > 2 && !strcmp(argv[2], "reset"));
     printf("Mega Jockey 9000 driver control\n\n"
@@ -642,6 +719,9 @@ int main(int argc, char **argv)
            "  mjctl calibrate [reset]  measure and save each axis's travel\n"
            "  mjctl lights [game|simple|off] [startup on|off] [pressed 0-15] [idle 0-15]\n"
            "               [gear 0-15] [defaults] [save]\n"
-           "  mjctl lightshow          try every lamp\n");
+           "  mjctl lightshow          try every lamp\n"
+           "  mjctl light NAMES [0-15] [blink|pulse] [SECONDSs|forever|release]\n"
+           "                           light some lamps on top of the rest: \"Comm 1,Comm 2\" 15 blink 5s\n"
+           "  mjctl play SHOW [seconds]  title, flicker, radar, alarm, ammo, own, or stop\n");
     return *c ? 2 : 0;
 }

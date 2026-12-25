@@ -289,16 +289,20 @@ namespace MegaJockey
         }
 
         static readonly string[] PadShort = { "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "LS", "RS", "GUIDE", "D ▲", "D ▼", "D ◀", "D ▶", "LT", "RT" },
-            PadAxisShort = { "LS  X", "LS  Y", "RS  X", "RS  Y", "LT", "RT" }, JoyAxisShort = { "X", "Y", "Z", "Rx", "Ry", "Slider", "Rz", "Dial" };
+            PadAxisShort = { "LS  X", "LS  Y", "RS  X", "RS  Y", "LT", "RT" }, MouseShort = { "M LEFT", "M RIGHT", "M MID", "M BACK", "M FWD", "WHEEL ▲", "WHEEL ▼", "WHEEL ◀", "WHEEL ▶" }, MouseAxisShort = { "MOUSE ↔", "MOUSE ↕", "WHEEL ↕", "WHEEL ↔" },
+            JoyAxisShort = { "X", "Y", "Z", "Rx", "Ry", "Slider", "Rz", "Dial" };
         string ShortSends(int row)
         {
             if (row < AxisRow)
             {
-                var b = controls.Buttons[row];
-                return b.Sends == Sends.Joystick ? b.Code.ToString() : b.Sends == Sends.Gamepad ? PadShort[b.Code] : b.Sends == Sends.Key ? Controls.KeyText(b.Code) : "";
+                if (Switches(row)) return row == controls.Shift ? "SECOND SET" : "MOUSE ON";
+                if (row >= Controls.FirstGear && MovesOf(row).Way == DialWay.Moves) return "▲ ▼";
+                var b = UsedButton(row);
+                return b.Sends == Sends.Joystick ? b.Code.ToString() : b.Sends == Sends.Gamepad ? PadShort[b.Code] : b.Sends == Sends.Key ? Controls.KeyText(b.Code)
+                    : b.Sends == Sends.Mouse ? MouseShort[b.Code] : b.Sends == Sends.Macro ? "MACRO " + (b.Code + 1) : "";
             }
-            var a = controls.Axes[row - AxisRow];
-            return a.Sends == Sends.Joystick ? JoyAxisShort[row - AxisRow] : a.Sends == Sends.Gamepad ? PadAxisShort[a.A] : a.Sends == Sends.Key ? controls.DescribeAxis(row - AxisRow) : "";
+            var a = UsedAxis(row - AxisRow);
+            return a.Sends == Sends.Joystick ? JoyAxisShort[row - AxisRow] : a.Sends == Sends.Gamepad ? PadAxisShort[a.A] : a.Sends == Sends.Key ? Controls.DescribeAxis(row - AxisRow, a) : a.Sends == Sends.Mouse ? MouseAxisShort[a.A] : "";
         }
 
         // ---- Xbox controller ---------------------------------------------
@@ -321,8 +325,8 @@ namespace MegaJockey
         {
             int axis = SlotAxis(s);
             return Enumerable.Range(0, items.Length).Where(r => r < AxisRow
-                ? s < FirstStick && controls.Buttons[r].Sends == Sends.Gamepad && controls.Buttons[r].Code == s
-                : axis >= 0 && controls.Axes[r - AxisRow].Sends == Sends.Gamepad && controls.Axes[r - AxisRow].A == axis).ToList();
+                ? s < FirstStick && UsedButton(r).Sends == Sends.Gamepad && UsedButton(r).Code == s
+                : axis >= 0 && UsedAxis(r - AxisRow).Sends == Sends.Gamepad && UsedAxis(r - AxisRow).A == axis).ToList();
         }
 
         void AddSlot(Canvas c, int s, UIElement content, double x, double y, double w, double h, string style)
@@ -474,8 +478,8 @@ namespace MegaJockey
             {
                 if (filling || slot < 0 || add.SelectedIndex < 0) return;
                 int row = (int)((ComboBoxItem)add.SelectedItem).Tag, s = slot;
-                if (row < AxisRow) controls.Buttons[row] = new ControlAction(Sends.Gamepad, s, row >= Controls.FirstSwitch ? When.TapOn : When.WhileOn);
-                else controls.Axes[row - AxisRow] = new AxisAction(Sends.Gamepad, SlotAxis(s));
+                if (row < AxisRow) Btn[row] = new ControlAction(Sends.Gamepad, s, row >= Controls.FirstSwitch ? When.TapOn : When.WhileOn);
+                else Axs[row - AxisRow] = new AxisAction(Sends.Gamepad, SlotAxis(s));
                 SelectRows(SlotRows(s));
                 slot = s;
                 Refresh();
@@ -494,14 +498,15 @@ namespace MegaJockey
             for (int r = 0; r < parts.Length; r++)
             {
                 var p = parts[r];
-                bool none = (r < AxisRow ? controls.Buttons[r].Sends : controls.Axes[r - AxisRow].Sends) == Sends.Nothing;
+                bool none = SendsNothing(r), same = second && (r < AxisRow ? Btn[r].Sends : Axs[r - AxisRow].Sends) == Sends.Same;
                 p.Button.IsChecked = items[r].IsSelected;
                 // The dial shows its own positions; there is no room for more.
                 p.Sends.Text = r >= Controls.FirstTuner && r < AxisRow ? (r - Controls.FirstTuner).ToString() : none ? "" : ShortSends(r);
                 p.Label.Opacity = none ? 0.6 : 1;
+                p.Sends.Opacity = same ? 0.45 : 1; // as in the first set
                 if (r >= Controls.FirstTuner && r < AxisRow) p.Sends.Foreground = none ? Off : Ink;
                 p.Cross.Visibility = none ? Visibility.Visible : Visibility.Hidden;
-                p.Button.ToolTip = RowName(r) + (none ? ": sends nothing" : ": " + sendsText[r].Text);
+                p.Button.ToolTip = RowName(r) + (none && !Switches(r) ? ": sends nothing" : ": " + sendsText[r].Text);
                 AutomationProperties.SetName(p.Button, (string)p.Button.ToolTip);
             }
             for (int s = 0; s < Slots; s++)
@@ -541,13 +546,13 @@ namespace MegaJockey
             var axis = new[] { 0.5, 0.5, 0.5, 0.5, 0, 0 };
             for (int i = 0; i < Controls.AxisCount; i++)
             {
-                var a = controls.Axes[i];
-                if (a.Sends == Sends.Gamepad) axis[a.A] = a.B != 0 ? 1 - at(i) : at(i);
+                var a = UsedAxis(i, s.SecondSet);
+                if (a.Sends == Sends.Gamepad) axis[a.A] = a.Reversed ? 1 - at(i) : at(i);
             }
             var on = new bool[Slots];
             for (int r = 0; r < Controls.Count; r++)
             {
-                var b = controls.Buttons[r];
+                var b = UsedButton(r, s.SecondSet);
                 if ((pressed >> r & 1) != 0) tapLit[r] = 6; else if (tapLit[r] > 0) tapLit[r]--;
                 if (b.Sends == Sends.Gamepad && (b.When == When.WhileOn ? (s.Controls >> r & 1) != 0 : tapLit[r] > 0)) on[b.Code] = true;
             }

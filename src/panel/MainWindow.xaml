@@ -287,6 +287,18 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <Style x:Key="Entry" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="B" MinHeight="26" Margin="0,0,0,2" CornerRadius="3" BorderThickness="1" BorderBrush="Transparent" Background="#1A2631" Padding="8,3"><ContentPresenter VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#7FB0BE"/></Trigger>
+          <Trigger Property="Tag" Value="on"><Setter TargetName="B" Property="Background" Value="#0F4336"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#8ADCEB"/><Setter TargetName="B" Property="Background" Value="#1D4152"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="Card" TargetType="ListBoxItem">
       <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="Template">
@@ -319,6 +331,8 @@
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,16,0">
           <RadioButton x:Name="LightsPage" Content="Lights" IsChecked="True" Style="{StaticResource Page}"/>
           <RadioButton x:Name="ControlsPage" Content="Controls" Style="{StaticResource Page}"/>
+          <RadioButton x:Name="ShowPage" Content="Light show" Style="{StaticResource Page}"/>
+          <RadioButton x:Name="GamesPage" Content="Games" Style="{StaticResource Page}"/>
           <RadioButton x:Name="TestPage" Content="Test" Style="{StaticResource Page}"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal">
@@ -367,10 +381,67 @@
             <DockPanel Margin="0,12,0,0"><TextBlock x:Name="LevelText" DockPanel.Dock="Right"/><TextBlock Text="Pressed from"/></DockPanel>
             <Slider x:Name="KeyLevel" Minimum="5" Maximum="95" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10" Margin="0,4,0,0" AutomationProperties.Name="How far before the key is pressed"/>
           </StackPanel>
+          <StackPanel x:Name="MouseBox">
+            <TextBlock Text="How" Margin="0,12,0,4"/>
+            <ComboBox x:Name="MouseWay" AutomationProperties.Name="How it moves the mouse"/>
+            <TextBlock x:Name="MouseWayNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+            <DockPanel Margin="0,12,0,0"><TextBlock x:Name="MouseSpeedText" DockPanel.Dock="Right"/><TextBlock x:Name="MouseSpeedLabel"/></DockPanel>
+            <Slider x:Name="MouseSpeed" Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="0,4,0,0" AutomationProperties.Name="Mouse speed"/>
+          </StackPanel>
           <CheckBox x:Name="Reversed" Content="Reverse direction" Margin="0,12,0,0"/>
+          <StackPanel x:Name="MacroBox" Margin="0,12,0,0">
+            <TextBlock Text="Steps, one after the other" Margin="0,0,0,4"/>
+            <ListBox x:Name="MacroSteps" Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="190" ItemContainerStyle="{StaticResource Entry}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Macro steps"/>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+              <Button x:Name="MacroAdd" Content="Add" Margin="0,0,6,0"/><Button x:Name="MacroUp" Content="Earlier" Margin="0,0,6,0"/><Button x:Name="MacroDown" Content="Later" Margin="0,0,6,0"/><Button x:Name="MacroCut" Content="Remove"/>
+            </StackPanel>
+            <StackPanel x:Name="MacroStepBox">
+              <StackPanel x:Name="MacroPick" Margin="0,10,0,0"/>
+              <CheckBox x:Name="MacroHold" Content="Keep it down until the macro ends" Margin="0,10,0,0"/>
+              <DockPanel Margin="0,10,0,0"><TextBlock x:Name="MacroTimeText" DockPanel.Dock="Right"/><TextBlock Text="For"/></DockPanel>
+              <Slider x:Name="MacroTime" Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,4,0,0" AutomationProperties.Name="Step length"/>
+            </StackPanel>
+            <TextBlock Text="At the end" Margin="0,12,0,4"/>
+            <ComboBox x:Name="MacroEnds" AutomationProperties.Name="What the macro does at its end"/>
+            <Button x:Name="MacroDelete" Content="Delete this macro" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+          </StackPanel>
+          <StackPanel x:Name="DialBox">
+            <Separator Margin="0,18"/>
+            <TextBlock x:Name="DialTitle" Style="{StaticResource Head}"/>
+            <ComboBox x:Name="DialWay" Margin="0,10,0,0" AutomationProperties.Name="What the whole lever or dial does"/>
+            <StackPanel x:Name="DialMoves">
+              <TextBlock x:Name="DialUpLabel" Margin="0,12,0,4"/><StackPanel x:Name="DialUp"/>
+              <TextBlock x:Name="DialDownLabel" Margin="0,12,0,4"/><StackPanel x:Name="DialDown"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="CurveBox">
+            <Separator Margin="0,18"/>
+            <TextBlock Text="Response" Style="{StaticResource Head}"/>
+            <Border Background="#01060E" CornerRadius="4" Margin="0,10,0,0" HorizontalAlignment="Left"><Canvas x:Name="CurveGraph" Width="288" Height="130" ClipToBounds="True"/></Border>
+            <TextBlock Text="Right is further out, up is stronger. Tries it on the controller at once." Style="{StaticResource Note}" Margin="0,6,0,0"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="BendText" DockPanel.Dock="Right"/><TextBlock Text="Near rest"/></DockPanel>
+            <Slider x:Name="Bend" Minimum="-100" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="20" Margin="0,4,0,0" AutomationProperties.Name="How fine it is near rest"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="CurveStartText" DockPanel.Dock="Right"/><TextBlock Text="Begins at"/></DockPanel>
+            <Slider x:Name="CurveStart" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,4,0,0" ToolTip="Skips the dead zone a game has of its own" AutomationProperties.Name="Where it begins"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="CurveEndText" DockPanel.Dock="Right"/><TextBlock Text="Goes up to"/></DockPanel>
+            <Slider x:Name="CurveEnd" Minimum="51" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,4,0,0" AutomationProperties.Name="Where it ends"/>
+            <Button x:Name="CurvePlain" Content="Straight line" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+          </StackPanel>
           <StackPanel x:Name="AddBox">
             <TextBlock x:Name="AddLabel" Margin="0,12,0,4"/>
             <ComboBox x:Name="AddControl" AutomationProperties.Name="Control that sends it"/>
+          </StackPanel>
+          <Separator Margin="0,18"/>
+          <TextBlock Text="Second set of controls" Style="{StaticResource Head}"/>
+          <TextBlock x:Name="ShiftNote" Style="{StaticResource Note}" Margin="0,8,0,8"/>
+          <ComboBox x:Name="Shift" AutomationProperties.Name="Control that brings in the second set"/>
+          <ComboBox x:Name="ShiftWay" Margin="0,8,0,0" AutomationProperties.Name="How it brings in the second set"/>
+          <StackPanel x:Name="MouseSwitchBox">
+            <Separator Margin="0,18"/>
+            <TextBlock Text="Mouse on and off" Style="{StaticResource Head}"/>
+            <TextBlock x:Name="MouseNote" Style="{StaticResource Note}" Margin="0,8,0,8"/>
+            <ComboBox x:Name="MouseSwitch" AutomationProperties.Name="Control that switches the mouse on"/>
+            <ComboBox x:Name="MouseSwitchWay" Margin="0,8,0,0" AutomationProperties.Name="How it switches the mouse on"/>
           </StackPanel>
           <Separator Margin="0,18"/>
           <TextBlock Text="Sheet" Style="{StaticResource Head}"/>
@@ -393,6 +464,47 @@
             <Button x:Name="ComboDefault" Content="Use the default"/>
           </StackPanel>
           <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="To switch back this way, close Steelbound or xemu first."/>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer x:Name="ShowSide" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel Margin="18,16">
+          <TextBlock x:Name="FrameTitle" Style="{StaticResource Head}"/>
+          <TextBlock x:Name="FrameNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+          <StackPanel x:Name="FrameBox">
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <Button x:Name="FrameAll" Content="All on" Margin="0,0,8,0"/><Button x:Name="FrameNone" Content="All off" Margin="0,0,8,0"/><Button x:Name="FrameSwap" Content="Swap on and off"/>
+            </StackPanel>
+            <DockPanel Margin="0,14,0,0"><TextBlock x:Name="FrameLevelText" DockPanel.Dock="Right"/><TextBlock Text="Brightness"/></DockPanel>
+            <Slider x:Name="FrameLevel" Minimum="1" Maximum="15" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3" Margin="0,4,0,0" AutomationProperties.Name="Brightness of this picture"/>
+            <DockPanel Margin="0,14,0,0"><TextBlock x:Name="FrameTimeText" DockPanel.Dock="Right"/><TextBlock Text="Takes"/></DockPanel>
+            <Slider x:Name="FrameTime" Minimum="1" Maximum="90" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,4,0,0" AutomationProperties.Name="Length of this picture"/>
+            <CheckBox x:Name="FrameFade" Content="Fade over from the picture before" Margin="0,12,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+              <Button x:Name="FrameLeft" Content="Earlier" Margin="0,0,8,0"/><Button x:Name="FrameRight" Content="Later" Margin="0,0,8,0"/><Button x:Name="FrameRemove" Content="Remove"/>
+            </StackPanel>
+          </StackPanel>
+          <Separator Margin="0,18"/>
+          <TextBlock Text="Where it plays" Style="{StaticResource Head}"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="Choose “My light show” on the Lights page, in a start-up step or for when nobody touches the controller. Games can play it too."/>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer x:Name="GamesSide" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel Margin="18,16">
+          <TextBlock x:Name="GameTitle" Style="{StaticResource Head}" TextWrapping="Wrap"/>
+          <TextBlock x:Name="GameNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+          <StackPanel x:Name="GameBox">
+            <TextBlock Text="Its controls" Margin="0,14,0,4"/>
+            <TextBlock x:Name="GameControls" Style="{StaticResource Note}"/>
+            <Button x:Name="GameTakeControls" Content="Use the ones on the Controls page" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            <CheckBox x:Name="GameLights" Content="Lights of its own as well" Margin="0,16,0,0"/>
+            <Button x:Name="GameTakeLights" Content="Use the ones on the Lights page" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            <Button x:Name="GameRemove" Content="Remove this game" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+          </StackPanel>
+          <Separator Margin="0,18"/>
+          <TextBlock Text="This program" Style="{StaticResource Head}"/>
+          <CheckBox x:Name="KeepRunning" Content="Keep running when I close the window" Margin="0,10,0,0"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="It then sits next to the clock. It has to run to change over for games."/>
+          <CheckBox x:Name="StartWithWindows" Content="Start with Windows, next to the clock" Margin="0,12,0,0"/>
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer x:Name="TestSide" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
@@ -492,7 +604,11 @@
     <Grid>
     <DockPanel x:Name="ControlsMain" Visibility="Collapsed" Margin="16,12,8,8">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
-        <CheckBox x:Name="SelectPressed" DockPanel.Dock="Right" Content="Select what I press on the controller" VerticalAlignment="Center"/>
+        <CheckBox x:Name="SelectPressed" DockPanel.Dock="Right" Content="Select what I press" VerticalAlignment="Center"/>
+        <StackPanel x:Name="SetBox" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0">
+          <RadioButton x:Name="FirstSet" Content="First set" IsChecked="True" Style="{StaticResource Page}"/>
+          <RadioButton x:Name="SecondSet" Content="Second set" Style="{StaticResource Page}"/>
+        </StackPanel>
         <StackPanel Orientation="Horizontal">
           <RadioButton x:Name="MegaView" Content="Mega Jockey" IsChecked="True" Style="{StaticResource Page}"/>
           <RadioButton x:Name="XboxView" Content="Xbox controller" Style="{StaticResource Page}"/>
@@ -507,6 +623,46 @@
                ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Controls">
         <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Vertical"/></ItemsPanelTemplate></ListBox.ItemsPanel>
       </ListBox>
+      </Grid>
+    </DockPanel>
+
+    <!-- Light show -->
+    <Grid x:Name="ShowMain" Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border Background="#01060E" Margin="16,16,16,0" CornerRadius="6" UseLayoutRounding="False" SnapsToDevicePixels="False" TextOptions.TextFormattingMode="Ideal">
+        <Viewbox Margin="14"><Canvas x:Name="ShowPanel" Width="1080" Height="354" TextElement.FontFamily="Bahnschrift, Segoe UI" TextElement.FontStretch="Condensed"/></Viewbox>
+      </Border>
+      <StackPanel Grid.Row="1" Margin="16,14,8,8">
+        <DockPanel Margin="0,0,8,10">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="FrameAdd" Content="Add picture" Margin="0,0,8,0"/>
+            <Button x:Name="ShowPlay" Content="Play" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock x:Name="ShowSummary" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Grid MinHeight="140">
+          <ListBox x:Name="Frames" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Card}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" MaxHeight="216" AutomationProperties.Name="Pictures of the light show">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+          </ListBox>
+          <TextBlock x:Name="NoFrames" Text="No pictures yet. Choose Add picture and click the lights you want on, or start from a preset." Style="{StaticResource Note}" Visibility="Collapsed"/>
+        </Grid>
+      </StackPanel>
+    </Grid>
+
+    <!-- Games -->
+    <DockPanel x:Name="GamesMain" Visibility="Collapsed" Margin="24,20,24,16">
+      <TextBlock DockPanel.Dock="Top" Text="Controls for each game" Style="{StaticResource Head}" FontSize="18"/>
+      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,6,0,16" Text="While one of these games runs, the controller uses the controls you gave it, and afterwards your usual ones again."/>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+        <Button x:Name="GameBrowse" DockPanel.Dock="Right" Content="Choose a program…" Margin="8,0,0,0"/>
+        <Button x:Name="GameAdd" DockPanel.Dock="Right" Content="Add" Margin="8,0,0,0"/>
+        <TextBlock DockPanel.Dock="Left" Text="Running now" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <ComboBox x:Name="GameRunning" AutomationProperties.Name="Program running now"/>
+      </DockPanel>
+      <Grid>
+        <ListBox x:Name="Games" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Entry}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Games"/>
+        <TextBlock x:Name="NoGames" Style="{StaticResource Note}" Text="No games yet. Start one, pick it in the list below, and choose Add."/>
       </Grid>
     </DockPanel>
 

@@ -177,7 +177,7 @@ namespace MegaJockey
         void BuildSide()
         {
             LightChoice("Behaviour", BehaviourNames, l => Array.IndexOf(BehaviourOrder, l.Does), (l, v) => l.Does = BehaviourOrder[v]);
-            LightChoice("Follows", new[] { "nothing else" }.Concat(Controls.Names).ToList(), l => l.Follows + 1, (l, v) => l.Follows = v - 1);
+            LightChoice("Follows", new[] { "nothing else" }.Concat(Controls.Linkable).ToList(), l => l.Follows + 1, (l, v) => l.Follows = v - 1);
             LightChoice("Dim", new[] { "As for all lights", "Off" }.Concat(Enumerable.Range(1, 15).Select(i => i == 1 ? "1 (flickers)" : i.ToString())).ToList(), l => l.Dim + 1, (l, v) => l.Dim = v - 1);
             // Quickest first, like the sliders below.
             Func<double, IList<string>> times = frames => new[] { "As for all lights" }.Concat(Rates.Reverse().Select(r => Seconds(frames / r))).ToList();
@@ -203,8 +203,8 @@ namespace MegaJockey
             Choice("IdleAfter", IdleTimes.Select(m => m == 0 ? "Never" : m == 1 ? "After 1 minute" : "After " + m + " minutes").ToList(),
                 () => Enumerable.Range(0, IdleTimes.Length).OrderBy(i => Math.Abs(IdleTimes[i] - live.IdleMinutes)).First(),
                 v => { live.IdleMinutes = IdleTimes[v]; if (v > 0 && live.IdleEffect == Idle.Nothing) live.IdleEffect = Idle.Dark; });
-            var effects = new[] { Idle.Dark, Idle.Wave, Idle.Flicker, Idle.Breathe };
-            Choice("IdleEffect", new[] { "go dark", "title screen", "flicker", "breathe" }, () => Math.Max(0, Array.IndexOf(effects, live.IdleEffect)), v => live.IdleEffect = effects[v]);
+            var effects = new[] { Idle.Dark, Idle.Breathe, Idle.Wave, Idle.Flicker, Idle.Radar, Idle.Alarm, Idle.LowAmmo, Idle.Own };
+            Choice("IdleEffect", new[] { "go dark", "breathe", "title screen", "flicker", "radar sweep", "alarm", "low ammo", "my light show" }, () => Math.Max(0, Array.IndexOf(effects, live.IdleEffect)), v => live.IdleEffect = effects[v]);
             Get<Button>("TryIdle").Click += (o, e) =>
             {
                 if (live.IdleEffect == Idle.Nothing) { live.IdleEffect = Idle.Dark; Changed(); }
@@ -225,7 +225,7 @@ namespace MegaJockey
 
         static readonly string[] StepNames = { "Wait for a button", "Pause", "Sweep", "Everything on", "Light show", "Flash" };
         static readonly string[] SweepNames = { "As in the game", "Backwards", "Scattered" };
-        static readonly string[] ShowNames = { "Title screen (Line of Contact)", "Flicker (Line of Contact)" };
+        static readonly string[] ShowNames = { "Title screen (Line of Contact)", "Flicker (Line of Contact)", "Radar sweep", "Alarm", "Low ammo", "My light show" };
         static readonly int[] StepDefaults = { 0, 10, 4, 5, 30, 5 };
         // Where a step's slider stops matter more than its full range.
         static readonly int[] StepMax = { 60, 100, 30, 100, 150, 30 };
@@ -236,7 +236,7 @@ namespace MegaJockey
             {
                 case StepType.Press: return Lights.ButtonNames[s.Arg];
                 case StepType.Sweep: return SweepNames[s.Arg];
-                case StepType.Wave: return (s.Arg == 0 ? "Title screen, " : "Flicker, ") + (s.Time == 0 ? "any button ends it" : StepTimeText(s));
+                case StepType.Wave: return ShowNames[s.Arg].Split('(')[0].TrimEnd() + ", " + (s.Time == 0 ? "any button ends it" : StepTimeText(s));
                 default: return StepTimeText(s);
             }
         }
@@ -388,15 +388,16 @@ namespace MegaJockey
             var presets = Get<ComboBox>("Presets");
             refresh.Add(() =>
             {
-                var names = OnControls ? Controls.PresetNames : Lights.PresetNames;
-                if (presets.Items.Count != names.Length) { presets.Items.Clear(); foreach (var n in names) presets.Items.Add(n); }
-                presets.SelectedIndex = OnControls ? Array.FindIndex(names, n => Controls.Preset(n).Same(controls)) : Array.FindIndex(names, n => SameLook(Lights.Preset(n), live));
+                var names = OnControls ? Controls.PresetNames : OnShow ? ShowPresets : Lights.PresetNames;
+                Fill(presets, names);
+                presets.SelectedIndex = OnShow ? Array.FindIndex(names, n => SameFrames(ShowPreset(n), live.Frames)) : OnControls ? Array.FindIndex(names, n => Controls.Preset(n).Same(controls)) : Array.FindIndex(names, n => SameLook(Lights.Preset(n), live));
             });
             presets.SelectionChanged += (o, e) =>
             {
                 if (filling || presets.SelectedIndex < 0) return;
-                if (OnControls) { controls = Controls.Preset(Controls.PresetNames[presets.SelectedIndex]); ShowFittingPicture(); Refresh(); }
-                else Replace(Lights.Preset(Lights.PresetNames[presets.SelectedIndex]).WithComboOf(live));
+                if (OnShow) { live.Frames = ShowPreset(ShowPresets[presets.SelectedIndex]); frame = 0; Changed(); }
+                else if (OnControls) { controls = Controls.Preset(Controls.PresetNames[presets.SelectedIndex]); ShowFittingPicture(); Refresh(); }
+                else Replace(Lights.Preset(Lights.PresetNames[presets.SelectedIndex]).WithOwnOf(live));
             };
 
             Func<string> filter = () => OnControls ? "Mega Jockey controls (*.mjcontrols)|*.mjcontrols" : "Mega Jockey lights (*.mjlights)|*.mjlights";
@@ -407,7 +408,7 @@ namespace MegaJockey
                 try
                 {
                     if (OnControls) { controls = Controls.FromJson(File.ReadAllText(d.FileName)); ShowFittingPicture(); Refresh(); }
-                    else Replace(Lights.FromJson(File.ReadAllText(d.FileName)).WithComboOf(live));
+                    else Replace(Lights.FromJson(File.ReadAllText(d.FileName)).WithOwnOf(live));
                 }
                 catch (FormatException x) { Tell("Could not open the file. " + x.Message); }
                 catch (IOException x) { Tell("Could not open the file. " + x.Message); }
@@ -421,10 +422,18 @@ namespace MegaJockey
                 catch (IOException x) { Tell("Could not save the file. " + x.Message); }
                 catch (UnauthorizedAccessException x) { Tell("Could not save the file. " + x.Message); }
             };
-            Get<Button>("Revert").Click += (o, e) => { controls = savedControls.Clone(); if (!cal.Same(savedCal)) { cal = savedCal.Clone(); Send(cal.Encode(0)); } Replace(saved.Clone()); };
+            Get<Button>("Revert").Click += (o, e) => Undo();
             Get<Button>("SaveController").Click += (o, e) => Save();
             Get<Button>("Switch").Click += (o, e) => SwitchMode(state == LinkState.RawMode);
             Window.Closing += Closing;
+        }
+
+        void Undo()
+        {
+            controls = savedControls.Clone();
+            if (!cal.Same(savedCal)) { cal = savedCal.Clone(); Send(cal.Encode(0)); }
+            SendCurves();
+            Replace(saved.Clone());
         }
 
         void Tell(string text) { Ask(text, "OK"); }
@@ -477,17 +486,22 @@ namespace MegaJockey
             saved = live.Clone();
             savedCal = cal.Clone();
             // Last, because the controller may restart after this one.
-            if (!controls.Same(savedControls)) Send(controls.Encode());
+            if (!live.EncodeShow(0).SequenceEqual(keptShow)) { Send(live.EncodeShow(Lights.Save)); keptShow = live.EncodeShow(0); }
+            if (!controls.Same(savedControls)) foreach (var part in controls.EncodeAll()) Send(part);
             savedControls = controls.Clone();
+            SavedForGame();
             Refresh();
         }
 
+        bool Unsaved { get { return !(live.Same(saved) && controls.Same(savedControls) && cal.Same(savedCal)); } }
+
         void Closing(object o, CancelEventArgs e)
         {
-            if (state != LinkState.Ready || live.Same(saved) && controls.Same(savedControls) && cal.Same(savedCal)) return;
+            if (state != LinkState.Ready || !Unsaved) { StayBehind(e); return; }
             int answer = Ask("Save your changes? Otherwise lights and calibration last until the controller is unplugged, and controls are not changed.", "Save", "Don't save", "Cancel");
             if (answer == 0) Save();
             e.Cancel = answer == 2;
+            if (answer != 2) StayBehind(e);
         }
 
         /// <summary>Asks the service that comes with the driver; without it, asks for administrator rights.</summary>
@@ -517,6 +531,7 @@ namespace MegaJockey
         void Changed() { Changed(Get<ListBox>("Steps").SelectedIndex); }
         void Changed(int step)
         {
+            SendShow();
             Send(live.EncodeSettings(0));
             Send(live.EncodeProfile(0));
             Refresh(step);
@@ -545,6 +560,8 @@ namespace MegaJockey
             Get<Button>("SaveController").IsEnabled = changed && ready;
             Get<TextBlock>("Message").Text = !ready ? "You can edit and save files without the controller."
                 : OnTest ? !cal.Same(savedCal) ? "Trying the new calibration. Save it to keep it after unplugging." : "What you press here still reaches Windows and running games."
+                : OnGames ? changed ? "You have changes that are not saved yet." : ""
+                : OnShow ? state == LinkState.Ready && live.Frames.Count > 0 ? "The controller shows the picture you are editing." : ""
                 : OnControls ? remap ? "Save to use these controls. The controller may restart for a moment." : needsRestart ? "Unplug the controller and plug it in again to finish." : "These controls are in use."
                 : live.Mode != Mode.Effects ? "Start-up, idle and per-button settings only show with Full effects."
                 : changed ? "Showing your changes. Save them to keep them after unplugging." : "Saved on this PC. Nothing is stored in the controller itself.";
@@ -559,6 +576,8 @@ namespace MegaJockey
             bool edited = !live.Same(saved);
             if (controls.Same(savedControls)) { bool other = !controls.Same(c); controls = c.Clone(); if (other) ShowFittingPicture(); }
             savedControls = c.Clone();
+            sentCurves = c.EncodeCurves(0); SendCurves(); // where they were changed while it was away
+            keptShow = sentShow = l.EncodeShow(0);
             saved = l.Clone();
             if (edited) { Changed(); return; }
             live = l;
@@ -589,6 +608,7 @@ namespace MegaJockey
                 Refresh();
             }
             if (!OnControls) lightBlocks.Move(s);
+            TellTray();
             for (int l = FirstLamp; l < 42; l++)
             {
                 if (lamps[l] == null) continue;
@@ -611,22 +631,34 @@ namespace MegaJockey
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
-            var app = new Application();
-            var main = new MainWindow();
-            main.Window.Width = Math.Min(1480, SystemParameters.WorkArea.Width * 0.95);
-            main.Window.Height = Math.Min(900, SystemParameters.WorkArea.Height * 0.95);
-            main.Window.WindowStartupLocation = WindowStartupLocation.CenterScreen; // or it may start with Save off the screen
-            using (var link = new Link())
+            // A second copy only brings the first one to the front.
+            bool first;
+            using (var wake = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "MegaJockeyPanel.Show", out first))
             {
-                Func<Action, object> ui = a => main.Window.Dispatcher.BeginInvoke(a);
-                link.StatusChanged += s => ui(() => main.ShowStatus(s));
-                link.Loaded += (l, c, k) => ui(() => main.ShowLoaded(l, c, k));
-                link.Failed += t => ui(() => main.ShowFailure(t));
-                main.Send += link.Send;
-                link.Start();
-                app.Run(main.Window);
+                if (!first) { wake.Set(); return; }
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var main = new MainWindow();
+                main.Window.Width = Math.Min(1480, SystemParameters.WorkArea.Width * 0.95);
+                main.Window.Height = Math.Min(900, SystemParameters.WorkArea.Height * 0.95);
+                main.Window.WindowStartupLocation = WindowStartupLocation.CenterScreen; // or it may start with Save off the screen
+                main.Window.Closed += (o, e) => app.Shutdown();
+                System.Threading.ThreadPool.RegisterWaitForSingleObject(wake, (o, late) => main.Window.Dispatcher.BeginInvoke(new Action(main.Reopen)), null, -1, false);
+                using (var link = new Link())
+                {
+                    Func<Action, object> ui = a => main.Window.Dispatcher.BeginInvoke(a);
+                    int unseen = 0;
+                    link.StatusChanged += s => { if (!main.Hidden || unseen++ % 20 == 0) ui(() => main.ShowStatus(s)); };
+                    link.Loaded += (l, c, k) => ui(() => main.ShowLoaded(l, c, k));
+                    link.Failed += t => ui(() => main.ShowFailure(t));
+                    main.Send += link.Send;
+                    main.StartGames(GameSettings.File);
+                    link.Start();
+                    if (!args.Contains("--tray")) main.Window.Show();
+                    app.Run();
+                    main.CloseTray();
+                }
             }
         }
     }

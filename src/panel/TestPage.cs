@@ -230,15 +230,15 @@ namespace MegaJockey
             System.Windows.Documents.TextElement.SetFontStretch(c, FontStretches.Condensed);
             var blocks = DrawController(c, (row, label, lx, ly, lw, align, x, y, w, h, round) =>
             {
-                bool none = (row < AxisRow ? controls.Buttons[row].Sends : controls.Axes[row - AxisRow].Sends) == Sends.Nothing;
+                bool none = SendsNothing(row);
                 var text = new TextBlock { Text = none ? "–" : ShortSends(row), FontSize = round ? 11 : 14, FontWeight = FontWeights.SemiBold, Foreground = Bright };
                 Put(c, new Border { Width = w - 2, Height = h - 2, CornerRadius = new CornerRadius(round ? 40 : 5), BorderThickness = new Thickness(1), BorderBrush = Bright, Background = Navy,
                     Child = new Viewbox { Child = text, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(round ? 0 : 3, 1, round ? 0 : 3, 1) } }, x + 1, y + 1);
                 return Write(c, label, lx, ly, lw, 11.5, Bright, align);
             });
             blocks.Move(new Status()); // everything at rest
-            Write(c, Controls.PresetNames.FirstOrDefault(n => Controls.Preset(n).Same(controls)) ?? "Own controls", 390, 84, 300, 14, Bright);
-            var plain = controls.Buttons.Any(b => b.Sends == Sends.Joystick);
+            Write(c, second ? "With " + Controls.Names[controls.Shift] + (controls.ShiftWay == PutOn.WhileOn ? " held" : " pressed") : Controls.PresetNames.FirstOrDefault(n => Controls.Preset(n).Same(controls)) ?? "Own controls", 390, 84, 300, 14, Bright);
+            var plain = Enumerable.Range(0, Controls.Count).Any(i => UsedButton(i).Sends == Sends.Joystick);
             if (plain) Write(c, "A plain number is a joystick button.", 800, 676, 270, 13, Bright, TextAlignment.Right);
             c.Measure(new Size(c.Width, c.Height)); c.Arrange(new Rect(0, 0, c.Width, c.Height)); c.UpdateLayout();
             var shot = new RenderTargetBitmap((int)(c.Width * zoom), (int)(c.Height * zoom), 96 * zoom, 96 * zoom, PixelFormats.Pbgra32);

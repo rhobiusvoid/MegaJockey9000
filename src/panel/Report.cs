@@ -63,7 +63,7 @@ namespace MegaJockey
             var t = new StringBuilder();
             Action<string, object> line = (name, value) => t.AppendFormat("{0,-16}{1}\r\n", name + ":", value);
             t.Append("Mega Jockey 9000 problem report\r\n\r\n");
-            line("Program", "Mega Jockey Panel, built for driver 0.4");
+            line("Program", "Mega Jockey Panel, built for driver 0.5");
             line("Controller", s.State == LinkState.Ready ? "connected, driver " + s.Version : s.State == LinkState.RawMode ? "in Steelbound / xemu mode" : s.State == LinkState.OldDriver ? "connected, driver too old" : "not found");
             line("Windows", Windows());
             line("Switch service", Service("MegaJockeySwitch"));
