@@ -35,8 +35,8 @@ so that nothing else can ever be signed with it.
 It also adds a Windows service, `MegaJockeySwitch`, which switches modes, creates the
 Xbox controller while you use one, and restarts the controller when its joystick,
 keyboard or mouse comes or goes. While the
-controller is in raw mode it looks for the button combo about twice a second, except
-while Steelbound, xemu or SBC is running.
+controller is in raw mode it looks for the button combo about twice a second, or once while
+Steelbound, xemu or SBC is open, and not at all while one of them starts or uses it.
 
 To remove everything: Windows Settings, Apps, *Mega Jockey 9000 driver*.
 
@@ -122,7 +122,7 @@ settings follow the controller to any USB port. For another PC, back them up on 
 
 **Switching to Steelbound or xemu:** press the button at the top, or hold Eject, Cockpit
 Hatch, Ignition and Start for 1.5 seconds. Their lights blink while you hold them. To
-switch back, close Steelbound or xemu and do the same. You can choose other buttons on
+switch back, leave the game (its launcher can stay open) and do the same. You can choose other buttons on
 the Controls page.
 
 ## mjctl

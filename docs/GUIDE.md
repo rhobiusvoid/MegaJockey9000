@@ -67,8 +67,8 @@ when it runs, and your usual ones come back afterwards. Mega Jockey Panel has to
 ## 7. Steelbound and xemu
 
 They need the controller to themselves. Choose **Use with Steelbound / xemu** at the top of the
-panel, or hold Eject, Cockpit Hatch, Ignition and Start for 1.5 seconds. To go back, close them
-and do the same again.
+panel, or hold Eject, Cockpit Hatch, Ignition and Start for 1.5 seconds. To go back, leave the
+game and do the same again; the launcher can stay open, and it may take a second longer.
 
 In Steelbound, turn on **Original controller (USB)** on its Controls page. It may ask you to
 install WinUSB with Zadig. **You do not need to**: that would replace this driver. If it cannot

@@ -446,7 +446,7 @@ Their lights blink while you do.	その間ライトが点滅します。
 Hold the buttons you want together on the controller, then let go.	使いたいボタンをコントローラーで同時に押し、離してください。
 At least two.	2 つ以上必要です。
 Choose…	選ぶ…
-To switch back this way, close Steelbound or xemu first.	この方法で戻すには、先に Steelbound や xemu を閉じてください。
+To switch back this way, leave the game first. Steelbound's launcher can stay open.	この方法で戻すには、先にゲームを終了してください。Steelbound のランチャーは開いたままで構いません。
 Everything else works as usual meanwhile.	その間もほかの機能は普段どおり使えます。
 Connect the controller to use these.	使うにはコントローラーを接続してください。
 Joystick	ジョイスティック

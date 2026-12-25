@@ -557,27 +557,40 @@ static DWORD WINAPI service_control(DWORD code, DWORD type, LPVOID data, LPVOID 
     return NO_ERROR;
 }
 
-/* These open the controller as they start; stay out of their way entirely. */
-static int raw_program_running(void)
+/* May we look at the controller now? These programs want it for themselves, and
+ * open it as they start or as a game in them does: stay out of the way entirely
+ * for a while then. Later they either have it open, and we cannot, or only sit
+ * there, such as Steelbound's launcher. Then look half as often. */
+static int raw_may_look(int tick)
 {
-    static const WCHAR *const names[] = { L"xemu", L"steelbound", L"sbc" };
+    static const WCHAR *const names[] = { L"xemu", L"steelbound", L"sb_ldr", L"sbc" };
     PROCESSENTRY32W e = { sizeof(e) };
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    int found = 0, i;
-    if (snap == INVALID_HANDLE_VALUE) return 1;
+    int found = 0, starting = 0, i;
+    ULARGE_INTEGER now, born;
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    GetSystemTimeAsFileTime((FILETIME *)&now);
     if (Process32FirstW(snap, &e)) do {
         _wcslwr_s(e.szExeFile, ARRAYSIZE(e.szExeFile));
-        for (i = 0; i < ARRAYSIZE(names); i++) if (wcsstr(e.szExeFile, names[i])) found = 1;
-    } while (!found && Process32NextW(snap, &e));
+        for (i = 0; i < ARRAYSIZE(names); i++) if (wcsstr(e.szExeFile, names[i])) {
+            FILETIME end, kernel, user;
+            HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+            found = 1;
+            /* The clock may have been set back: then now is before born, a huge age. */
+            if (!p || !GetProcessTimes(p, (FILETIME *)&born, &end, &kernel, &user) || now.QuadPart - born.QuadPart < 10 * 10000000ULL) starting = 1;
+            if (p) CloseHandle(p);
+            break;
+        }
+    } while (Process32NextW(snap, &e));
     CloseHandle(snap);
-    return found;
+    return !starting && (!found || tick % 4 == 0);
 }
 
 /* In raw mode there is no driver of ours to watch for the combo, so look at the
  * controller now and then. Only one program can have it open: if that is not us,
  * this fails at once, and otherwise lets go again within a few milliseconds.
  * Returns 1 when the combo has been held long enough. */
-static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo)
+static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo, int tick)
 {
     WCHAR path[1024] = L"";
     WINUSB_INTERFACE_HANDLE usb;
@@ -588,7 +601,7 @@ static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo)
     int held = 0;
 
     if (CM_Get_Device_Interface_ListW((LPGUID)&GUID_MJ_RAW, NULL, path, ARRAYSIZE(path), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS || !*path) return 0;
-    if (raw_program_running()) return 0;
+    if (!raw_may_look(tick)) return 0;
     h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
     if (h == INVALID_HANDLE_VALUE) return 0;
     if (WinUsb_Initialize(h, &usb)) {
@@ -756,7 +769,7 @@ static void service_loop(void)
         } else {
             known = 0;
             pad_tend(0, 0, 0);
-            if (++tick % 2 == 0 && combo && raw_combo(&watch, combo)) { cmd_switch(1); continue; }
+            if (++tick % 2 == 0 && combo && raw_combo(&watch, combo, tick)) { cmd_switch(1); continue; }
         }
         WaitForSingleObject(g_wake, 250);
     }

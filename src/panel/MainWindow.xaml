@@ -493,7 +493,7 @@
             <Button x:Name="ComboChoose" Margin="0,0,8,0"/>
             <Button x:Name="ComboDefault" Content="Use the default"/>
           </StackPanel>
-          <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="To switch back this way, close Steelbound or xemu first."/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="To switch back this way, leave the game first. Steelbound's launcher can stay open."/>
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer x:Name="ShowSide" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
