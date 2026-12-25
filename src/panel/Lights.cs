@@ -98,7 +98,7 @@ namespace MegaJockey
         }
 
         public static readonly string[] PresetNames = {
-            "As in the game", "With title screen", "Switches on Comm", "Quick start", "Lit cockpit", "Night", "Flashy start", "Plain buttons" };
+            "As in the game", "With title screen", "Switches on Comm", "Switches and aiming lever", "Quick start", "Lit cockpit", "Night", "Flashy start", "Plain buttons" };
 
         public static Lights Preset(string name)
         {
@@ -111,6 +111,9 @@ namespace MegaJockey
                     break;
                 case "Switches on Comm":  // the five toggle switches light Comm 1 to 5
                     l.ShowSwitches(true);
+                    break;
+                case "Switches and aiming lever": // and the nine around Override show where it points
+                    l.ShowSwitches(true); l.ShowAim(true);
                     break;
                 case "Quick start":   // one press and you are in
                     l.Steps = new List<Step> { new Step(StepType.Sweep, (int)Sweep.Game, 1),

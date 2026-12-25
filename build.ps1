@@ -67,7 +67,7 @@ $net = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc = '/nologo', '/optimize+', '/warnaserror+', '/platform:x64', "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll',
     '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll', '/r:System.Management.dll', '/r:System.ServiceProcess.dll', '/r:System.Printing.dll', '/r:ReachFramework.dll', '/r:UIAutomationTypes.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
     "/res:$root\src\panel\MainWindow.xaml,MainWindow.xaml", "/res:$root\src\panel\app.ico,app.ico"
-$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne', 'Say' | ForEach-Object { "$root\src\panel\$_.cs" }
+$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne', 'Say', 'SettingsPage', 'Guide', 'Access' | ForEach-Object { "$root\src\panel\$_.cs" }
 Invoke-Tool "$net\csc.exe" ($csc + '/target:exe', "/out:$obj\test_panel.exe", '/main:MegaJockey.PanelTests' + $panel + "$root\tests\PanelTests.cs")
 Invoke-Tool "$obj\test_panel.exe" @()
 "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyTitle(`"Mega Jockey Panel`")]" | Out-File -Encoding utf8 "$obj\version.cs"

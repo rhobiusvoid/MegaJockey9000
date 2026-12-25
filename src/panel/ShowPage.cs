@@ -24,7 +24,7 @@ namespace MegaJockey
 
         // ---- Presets ------------------------------------------------------
 
-        static readonly string[] ShowPresets = { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in", "Empty" };
+        static readonly string[] ShowPresets = { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in", "Footsteps", "Breathing", "Curtain", "Sparks", "Reload", "Empty" };
         // How far to the right each light is: the same numbers as in the driver.
         static readonly int[] Across = { 240, 243, 243, 243, 184, 206, 184, 206, 184, 206, 160, 160, 160, 102, 128, 152, 147, 147, 147, 134, 134, 134, 102, 128, 152, 95, 101, 108, 115, 122, -1, 29, 29, 29, 29, 29, 29, 29 };
         const ulong AllLamps = ((1UL << Lights.LampCount) - 1) & ~(1UL << 30);
@@ -54,6 +54,25 @@ namespace MegaJockey
                 case "Count in": // Comm 1 to 5, then everything
                     for (int i = 0; i < 5; i++) add(((1UL << i + 1) - 1) << 25, 15, 20, false);
                     add(AllLamps, 15, 6, false); add(0, 15, 30, true);
+                    break;
+                case "Footsteps": // left, right
+                    foreach (bool left in new[] { true, false }) { add(Where(l => Across[l] < 134 == left), 15, 2, false); add(0, 15, 12, true); }
+                    break;
+                case "Breathing":
+                    add(AllLamps, 12, 25, true); add(AllLamps, 2, 25, true);
+                    break;
+                case "Curtain": // from the sides to the middle, and open again
+                    ulong drawn = 0;
+                    for (int i = 0; i < 4; i++) add(drawn |= near(i) | near(7 - i), 15, 4, true);
+                    add(AllLamps, 15, 10, false);
+                    for (int i = 3; i >= 0; i--) add(drawn &= ~(near(i) | near(7 - i)), 15, 4, true);
+                    break;
+                case "Sparks":
+                    for (int i = 0; i < 13; i++) add(Where(l => (l * 7 + i * 5) % 13 < 2), 15, 3, true);
+                    break;
+                case "Reload": // the gear lights fill up, then the weapons are ready
+                    for (int i = 0; i < 7; i++) add(((1UL << i + 1) - 1) << 31, 12, 5, false);
+                    for (int i = 0; i < 3; i++) { add(AllLamps & ~(127UL << 31), 15, 2, false); add(127UL << 31, 12, 2, false); }
                     break;
             }
             return f;

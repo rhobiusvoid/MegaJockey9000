@@ -256,7 +256,7 @@ namespace MegaJockey
             press("Eject"); press("Gear 5"); click("FrameAdd"); press("Eject"); Get<Slider>(w, "FrameLevel").Value = 6;
             var last16 = sent.Last(m => m[0] == 16); Check(last16[2] == 2 && last16[3] == 1 && last16[7] == 0x20 && last16[10] == 0 && last16[14] == 0x20 && last16[15] == 6, "two pictures"); Check(sent.Last()[0] == 6, "with the rest of the lights");
             click("FrameLeft"); Check(sent.Last(m => m[0] == 16)[8] == 6, "moved"); click("FrameRemove"); Check(Get<ListBox>(w, "Frames").Items.Count == 1, "removed");
-            foreach (var n in new[] { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in" }) { Get<ComboBox>(w, "Presets").SelectedItem = n; var m = sent.Last(b => b[0] == 16); Check(m[2] > 1 && Enumerable.Range(0, m[2]).All(i => m[9 + 7 * i] > 0 && (m[6 + 7 * i] & 0x40) == 0) && (string)Get<ComboBox>(w, "Presets").SelectedItem == n, "show preset " + n); }
+            foreach (var n in new[] { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in", "Footsteps", "Breathing", "Curtain", "Sparks", "Reload" }) { Get<ComboBox>(w, "Presets").SelectedItem = n; var m = sent.Last(b => b[0] == 16); Check(m[2] > 1 && Enumerable.Range(0, m[2]).All(i => m[9 + 7 * i] > 0 && (m[6 + 7 * i] & 0x40) == 0) && (string)Get<ComboBox>(w, "Presets").SelectedItem == n, "show preset " + n); }
             for (int i = 0; i < 40; i++) if (Get<Button>(w, "FrameAdd").IsEnabled) click("FrameAdd"); Check(sent.Last(m => m[0] == 16)[2] == 36, "36 pictures at most");
             Get<RadioButton>(w, "LightsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Night"; Check(sent.Last(m => m[0] == 16)[2] == 36, "light presets leave the show alone"); click("SaveController"); Check(sent.Any(m => m[0] == 16 && m[1] == 1), "show saved"); click("Revert");
 
@@ -358,6 +358,50 @@ namespace MegaJockey
             Get<RadioButton>(w, "LightsPage").IsChecked = true;
 
             if (args.Length > 0) Draw(w, args[0]); else Reveal(w);
+
+            // Everything in one file, and back
+            {
+                w.ShowStatus(new Status { State = LinkState.Ready });
+                var mine = Lights.Preset("Night"); mine.AimDead = 22; var keys = Controls.Preset("Xbox controller"); var bend = new Calibration(); bend.SetDeadPercent(0, 11);
+                var set = new GameSettings(); w.UseSettings(set); set.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = keys.ToJson(), Lights = mine.ToJson() }); click("Revert"); w.ShowLoaded(mine, keys, bend);
+                string file = w.MakeBackup().ToJson(); var b = Backup.FromJson(file);
+                Check(b.Lights.Same(mine) && b.Controls.Same(keys) && b.Calibration.Same(bend) && b.Games.Count == 1 && b.Games[0].Lights == mine.ToJson(), "a backup holds everything");
+                set.Games.Clear(); w.ShowLoaded(Lights.Game(), new Controls(), new Calibration()); sent.Clear(); w.UseBackup(b);
+                Check(w.MakeBackup().ToJson() == file && set.Games.Count == 1 && sent.Any(m => m[0] == 3 && m[1] == 1 && m[16] == 23) && sent.Any(m => m[0] == 4 && m[1] == 1) && sent.Any(m => m[0] == 8), "and brings it back, saved");
+                foreach (var bad in new[] { "", "{}", "[]", "not json", file.Replace("mega jockey backup", "x"), file.Replace("\"version\":1,\"lights\"", "\"version\":2,\"lights\""), file.Replace("\"calibration\":\"", "\"calibration\":\"!!"), file.Replace("\"Own\":\"\"", "\"Own\":\"{broken\""), "{\"format\":\"mega jockey backup\",\"version\":1}", Lights.Game().ToJson(), file.Substring(0, file.Length / 2) })
+                    try { Backup.FromJson(bad); Check(false, "a bad backup is accepted: " + bad.Substring(0, Math.Min(40, bad.Length))); } catch (FormatException x) { Check(x.Message.StartsWith("This "), "bad backup"); }
+                Get<RadioButton>(w, "SettingsPage").IsChecked = true; Check(Get<Button>(w, "BackUp").IsEnabled && Get<ScrollViewer>(w, "SettingsMain").Visibility == Visibility.Visible && Get<StackPanel>(w, "FileBar").Visibility == Visibility.Collapsed, "settings page");
+                set.Active = "Mech"; click("Revert"); Get<RadioButton>(w, "LightsPage").IsChecked = true; Get<RadioButton>(w, "SettingsPage").IsChecked = true; Check(!Get<Button>(w, "Restore").IsEnabled, "not during a game"); set.Active = "";
+
+                // New versions
+                Check(MainWindow.Released("{\"tag_name\":\"v1.2.3\"}").Equals(new Version(1, 2, 3)) && MainWindow.Released("{\"tag_name\":\"1.2\"}").Equals(new Version(1, 2, 0)), "released");
+                foreach (var bad in new[] { "", "[]", "{}", "{\"tag_name\":5}", "{\"tag_name\":\"next\"}", "<html>" }) Check(MainWindow.Released(bad) == null, "not a version: " + bad);
+                Func<bool> bar = () => Get<Border>(w, "NewBar").Visibility == Visibility.Visible;
+                w.ShowReleased(new Version(0, 0, 0), true); Check(!bar(), "not newer"); w.ShowReleased(null, true); Check(!bar() && Get<TextBlock>(w, "SettingsNote").Text.StartsWith("Could not"), "no answer");
+                w.ShowReleased(new Version(99, 0, 0), false); Check(bar() && Get<TextBlock>(w, "NewText").Text.Contains("99.0.0"), "a newer one is shown"); click("NewNo"); Check(!bar(), "skipped"); w.ShowReleased(new Version(99, 0, 0), false); Check(!bar(), "and stays so"); w.ShowReleased(new Version(99, 0, 1), false); Check(bar(), "until the next"); click("NewNo");
+
+                // The look
+                foreach (int i in new[] { 1, 2, 0 }) { Get<ComboBox>(w, "Glow").SelectedIndex = i; Check(set.Glow == i, "glow"); }
+                Get<ComboBox>(w, "TextSize").SelectedIndex = 1; Check(set.TextSize == 115 && w.Window.MinWidth >= 1080, "text size"); Get<ComboBox>(w, "TextSize").SelectedIndex = 0; Check(w.Window.MinWidth == 1080, "and back");
+
+                // The welcome
+                Func<string> head = () => Get<Border>(w, "GuideBar").Visibility == Visibility.Visible ? Get<TextBlock>(w, "GuideHead").Text : "";
+                w.ShowStatus(new Status { State = LinkState.Missing }); w.StartGuide(); Check(head() == "Welcome" && Get<Button>(w, "GuideYes").Visibility == Visibility.Collapsed, "welcome without the controller");
+                w.ShowStatus(new Status { State = LinkState.Ready }); Check(head().EndsWith("Try everything") && Get<RadioButton>(w, "TestPage").IsChecked == true, "goes on when it is plugged in");
+                click("GuideYes"); click("GuideYes"); Check(head().EndsWith("Measure the levers and pedals") && !Get<Button>(w, "GuideYes").IsEnabled && Get<Button>(w, "Calibrate").Content.ToString().StartsWith("Finish"), "measuring");
+                sent.Clear(); click("GuideNo"); Check(head().EndsWith("What will you play?") && Get<Button>(w, "Calibrate").Content.ToString().StartsWith("Calibrate") && !sent.Any(m => m[0] == 4), "skipping it changes nothing");
+                click("GuideRaw"); Check(head().EndsWith("Steelbound and xemu"), "steelbound"); click("GuideYes"); Check(head().EndsWith("Ready") && Get<RadioButton>(w, "LightsPage").IsChecked == true && Get<CheckBox>(w, "GuideNew").IsChecked == true, "the end");
+                Get<CheckBox>(w, "GuideNew").IsChecked = false; click("GuideYes"); Check(head() == "" && set.Welcomed && !set.LookForNew, "over, and no asking without leave");
+                w.StartGuide(); click("GuideYes"); click("GuideNo"); sent.Clear(); click("GuideStick"); Check(sent.Any(m => m[0] == 8) && head().EndsWith("Ready"), "joystick"); w.ShowStatus(new Status { State = LinkState.Missing }); Check(head().EndsWith("Ready"), "stays while the controller restarts"); w.ShowStatus(new Status { State = LinkState.Ready }); click("GuideYes");
+                Get<RadioButton>(w, "LightsPage").IsChecked = true; w.ShowLoaded(Lights.Game(), new Controls());
+            }
+
+            // Everything that takes a click or a key has a name for screen readers
+            foreach (var c in MainWindow.Below<Control>(w.Window).Where(c => c is System.Windows.Controls.Primitives.ButtonBase || c is ComboBox || c is ListBox || c is Slider || c is TextBox || c is Expander))
+            {
+                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(c); string n = peer == null ? "" : peer.GetName();
+                Check(!string.IsNullOrEmpty(n) && !n.StartsWith("System."), "no name: " + c.GetType().Name + " " + c.Name);
+            }
 
             // Only one at a time, and the newest
             {
@@ -466,6 +510,11 @@ namespace MegaJockey
             if (args2 == "aim") { var a = Lights.Preset("Switches on Comm"); a.ShowAim(true); Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowLoaded(a, new Controls()); Get<Expander>(w, "Fine").IsExpanded = false; s.Axes[0] = s.Raw[0] = 0xD000; w.ShowStatus(s); Reveal(w); w.Window.UpdateLayout(); Get<StackPanel>(w, "AimBox").BringIntoView(); }
             if (args2 == "edit") { var g = new GameSettings(); w.UseSettings(g); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson() }); w.EditGame(g.Games[0]); w.ShowStatus(s); }
             if (args2 == "games") { var g = new GameSettings { Active = "Mech" }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
+            if (args2 == "settings") { Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Get<RadioButton>(w, "SettingsPage").IsChecked = true; w.ShowReleased(new Version(99, 0, 0), true); }
+            if (args2 == "blue") { Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "Glow").SelectedIndex = 2; Get<RadioButton>(w, "LightsPage").IsChecked = true; w.ShowStatus(s); }
+            if (args2 != null && args2.StartsWith("guide")) { w.StartGuide(); for (int i = 1; i < args2[5] - '0'; i++) Get<Button>(w, i == 3 ? "GuideNo" : "GuideYes").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowStatus(s); }
+            if (args2 == "narrow") { w.Window.Width = 1080; w.Window.Height = 640; w.ShowStatus(s); }
+            if (args2 == "large") { w.UseSettings(new GameSettings { TextSize = 130 }); Get<RadioButton>(w, "SettingsPage").IsChecked = true; Get<ComboBox>(w, "TextSize").SelectedIndex = 1; Get<RadioButton>(w, "TestPage").IsChecked = true; }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }
             var content = (FrameworkElement)w.Window.Content;
             Reveal(w);
@@ -482,7 +531,7 @@ namespace MegaJockey
         {
             w.Window.WindowStartupLocation = WindowStartupLocation.Manual;
             w.Window.Left = -5000; w.Window.ShowInTaskbar = false; w.Window.ShowActivated = false;
-            if (args2 != "step") { w.Window.Width = 1480; w.Window.Height = 900; }
+            if (args2 != "step" && args2 != "narrow") { w.Window.Width = 1480; w.Window.Height = 900; }
             w.Window.Show();
         }
 

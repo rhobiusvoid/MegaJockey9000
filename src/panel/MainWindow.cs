@@ -35,7 +35,10 @@ namespace MegaJockey
         readonly int[] shown = new int[42];
         readonly List<Action> refresh = new List<Action>();
 
-        static readonly Color Unlit = Color.FromRgb(0x06, 0x20, 0x3F), Lit = Color.FromRgb(0xD2, 0xF6, 0xFF), Halo = Color.FromRgb(0x6F, 0xD8, 0xF0);
+        static readonly Color Unlit = Color.FromRgb(0x06, 0x20, 0x3F);
+        // The buttons' light in the pictures: like the test screen, green or blue
+        static readonly Color[][] Glows = { new[] { Color.FromRgb(0xD2, 0xF6, 0xFF), Color.FromRgb(0x6F, 0xD8, 0xF0) }, new[] { Color.FromRgb(0xB4, 0xFF, 0xA8), Color.FromRgb(0x3E, 0xE0, 0x5A) }, new[] { Color.FromRgb(0x9C, 0xC8, 0xFF), Color.FromRgb(0x3C, 0x86, 0xFF) } };
+        static Color Lit = Glows[0][0], Halo = Glows[0][1];
         const int GearR = 35, FirstLamp = 4;
 
         T Get<T>(string name) where T : class { return (T)Window.FindName(name); }
@@ -47,6 +50,7 @@ namespace MegaJockey
                 Window.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Darken(Window);
             QuietWheel();
+            BuildKeys();
             BuildPanel();
             BuildSide();
             BuildStartup();
@@ -610,6 +614,7 @@ namespace MegaJockey
             RefreshSteps(step);
             if (CurrentStep() == null && !Selected().Any()) lamps[FirstLamp].IsChecked = true;
             foreach (var r in refresh) r();
+            RefreshSettings();
             RefreshEditors();
             bool ready = state == LinkState.Ready, remap = !controls.Same(Kept), changed = !live.Same(saved) || remap || !cal.Same(savedCal);
             Get<Button>("TryIdle").IsEnabled = ready && live.Mode == Mode.Effects;
@@ -627,7 +632,7 @@ namespace MegaJockey
             Get<Button>("SaveController").IsEnabled = changed && ready;
             Get<TextBlock>("Message").Text = !ready ? "You can edit and save files without the controller."
                 : OnTest ? !cal.Same(savedCal) ? "Trying the new calibration. Save it to keep it after unplugging." : "What you press here still reaches Windows and running games."
-                : OnGames ? changed ? "You have changes that are not saved yet." : ""
+                : OnSettings || OnGames ? changed ? "You have changes that are not saved yet." : ""
                 : OnShow ? state == LinkState.Ready && live.Frames.Count > 0 ? "The controller shows the picture you are editing." : ""
                 : OnControls ? editing != null ? "Choose Done above to keep these for " + editing.Title + "." : remap ? "Save to use these controls. The controller may restart for a moment." : !cal.Same(savedCal) ? "Trying the new dead zone. Save to keep it." : needsRestart ? "Unplug the controller and plug it in again to finish." : "These controls are in use."
                 : live.Mode != Mode.Effects ? "Start-up, idle and per-button settings only show with Full effects."
@@ -666,7 +671,7 @@ namespace MegaJockey
                     case LinkState.Ready: text = "Controller connected"; color = "#49EBA4"; break;
                     case LinkState.Missing: text = "Controller not connected. Plug it in to see your changes live."; break;
                     case LinkState.RawMode: text = "Ready for Steelbound / xemu"; color = "#F0B45A"; break;
-                    case LinkState.OldDriver: text = "The installed driver is too old for this program. Run install.ps1 again."; color = "#F0B45A"; break;
+                    case LinkState.OldDriver: text = "The installed driver is too old for this program. Run the newest setup file."; color = "#F0B45A"; break;
                 }
                 Get<TextBlock>("Connection").Text = text;
                 Get<Ellipse>("Dot").Fill = (Brush)new BrushConverter().ConvertFromString(color);
@@ -674,9 +679,11 @@ namespace MegaJockey
                 sw.Content = state == LinkState.RawMode ? "Back to games" : "Use with Steelbound / xemu";
                 sw.Visibility = state == LinkState.RawMode || state == LinkState.Ready ? Visibility.Visible : Visibility.Collapsed;
                 sw.IsEnabled = true;
+                FitTopBar();
                 Refresh();
             }
             if (!OnControls) lightBlocks.Move(s);
+            ShowGuide();
             TellTray();
             for (int l = FirstLamp; l < 42; l++)
             {

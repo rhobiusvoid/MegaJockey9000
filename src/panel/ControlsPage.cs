@@ -104,20 +104,23 @@ namespace MegaJockey
             BuildShow();
             BuildGames();
             BuildTest();
+            BuildSettings();
+            BuildGuide();
             list.SelectionChanged += (o, e) => { if (!filling) { slot = -1; Refresh(); } };
             SelectRows(new[] { AxisRow });
 
             Get<Button>("ControlsBarYes").Click += (o, e) => { if (editing != null) { StopEditing(true); Get<RadioButton>("GamesPage").IsChecked = true; } else Save(); };
             Get<Button>("ControlsBarNo").Click += (o, e) => { if (editing != null) { StopEditing(false); Get<RadioButton>("GamesPage").IsChecked = true; } else Undo(); };
 
-            foreach (var page in new[] { "LightsPage", "ControlsPage", "ShowPage", "GamesPage", "TestPage" }) Get<RadioButton>(page).Checked += (o, e) =>
+            foreach (var page in new[] { "LightsPage", "ControlsPage", "ShowPage", "GamesPage", "TestPage", "SettingsPage" }) Get<RadioButton>(page).Checked += (o, e) =>
             {
                 Show(Get<Grid>("LightsMain"), OnLights); Show(Get<ScrollViewer>("Side"), OnLights);
                 Show(Get<Grid>("ShowMain"), OnShow); Show(Get<ScrollViewer>("ShowSide"), OnShow);
                 Show(Get<DockPanel>("GamesMain"), OnGames); Show(Get<ScrollViewer>("GamesSide"), OnGames);
                 Show(Get<DockPanel>("ControlsMain"), OnControls); Show(Get<ScrollViewer>("ControlsSide"), OnControls);
                 Show(Get<Border>("TestMain"), OnTest); Show(Get<ScrollViewer>("TestSide"), OnTest);
-                Show(Get<StackPanel>("FileBar"), !OnTest && !OnGames); // presets and files hold lights or controls
+                Show(Get<ScrollViewer>("SettingsMain"), OnSettings); Show(Get<StackPanel>("SettingsSide"), OnSettings);
+                Show(Get<StackPanel>("FileBar"), !OnTest && !OnGames && !OnSettings); // presets and files hold lights or controls
                 Refresh();
             };
 

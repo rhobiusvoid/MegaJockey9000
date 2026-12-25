@@ -26,7 +26,9 @@ namespace MegaJockey
     class GameSettings
     {
         public List<Game> Games = new List<Game>();
-        public bool ToldAboutMinimize;
+        public bool ToldAboutMinimize, Welcomed, LookForNew;
+        public int Glow, TextSize = 100;
+        public string NotThisOne = "", Looked = "", Language = "";
         /// <summary>The game whose controls are in use, and what to go back to after it.</summary>
         public string Active = "", UsualControls = "", UsualLights = "";
 
@@ -119,11 +121,6 @@ namespace MegaJockey
                 settings.Save();
                 Refresh();
             };
-            Edit<CheckBox>("StartWithWindows", c => c.Click += (o, e) =>
-            {
-                StartsWithWindows = c.IsChecked == true;
-                Refresh();
-            });
         }
 
         // ---- A game's own -------------------------------------------------
@@ -234,7 +231,6 @@ namespace MegaJockey
             Get<TextBlock>("GameTitle").Text = now == null ? "No game selected" : now.Title;
             Get<TextBlock>("GameNote").Text = now == null ? "" : now.Program == settings.Active ? "In use now. What you change on the other pages belongs to this game until you quit it. If the game does not notice the controller, start it again." : "Comes on by itself when " + now.Program + ".exe runs.";
             Show(Get<StackPanel>("GameBox"), now != null);
-            Get<CheckBox>("StartWithWindows").IsChecked = StartsWithWindows;
             if (now == null) return;
             Remember(now);
             bool free = !(now.Program == settings.Active && Unsaved); // or the choice would throw those changes away
@@ -253,6 +249,8 @@ namespace MegaJockey
         public void StartGames(string file)
         {
             settings = GameSettings.Load(file);
+            UseGlow(); UseTextSize(false);
+            if (settings.Welcomed) LookForNew(false); else StartGuide();
             Window.IsVisibleChanged += (o, e) => { Hidden = !Window.IsVisible; if (!Hidden && tray != null) tray.Visible = false; };
             Window.StateChanged += (o, e) => { if (Window.WindowState == WindowState.Minimized) PutAway(); else openAs = Window.WindowState; };
             watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
