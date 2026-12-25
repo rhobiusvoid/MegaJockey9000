@@ -40,7 +40,7 @@ $env:PATH = "$msvc\bin\Hostx64\x64;$env:PATH"
 
 foreach ($d in $obj, $pkg) { if (Test-Path $d) { Remove-Item -Recurse -Force $d }; New-Item -ItemType Directory $d | Out-Null }
 $common = '/nologo', '/W4', '/WX', '/O2', '/MT', '/Zi', '/GS', '/guard:cf', '/D_WIN32_WINNT=0x0A00', '/DUNICODE', '/D_UNICODE', "/Fo$obj\", "/Fd$obj\"
-$link = '/link', '/DYNAMICBASE', '/NXCOMPAT', '/guard:cf', '/DEBUG', '/OPT:REF', '/OPT:ICF', '/INCREMENTAL:NO'
+$link = '/link', '/PDBALTPATH:%_PDB%', '/DYNAMICBASE', '/NXCOMPAT', '/guard:cf', '/DEBUG', '/OPT:REF', '/OPT:ICF', '/INCREMENTAL:NO'
 
 # --- Tests ------------------------------------------------------------------
 Invoke-Tool $cl ($common + '/wd4127', '/wd4244', "$root\tests\test_sbc.c", "$root\src\core\sbc.c", "/Fe$obj\test_sbc.exe")
