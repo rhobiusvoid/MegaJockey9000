@@ -187,6 +187,8 @@ On one controller, on Windows 10 22H2 with test signing off:
 - Steelbound 0.10.1: found the controller without Zadig, two missions played, and switching back
   with its launcher still open
 - Moving the controller to a USB port it was never on: it works at once, with all its settings
+- A PC that knows nothing of the controller: no Zadig, no older driver, no settings. Ready in seconds,
+  whether plugged in before or after installing, in both modes
 - Setup: installing, updating over a running panel, and removing it from Windows' list of apps
 - Random and damaged reports by the hundred thousand, with memory guarded against overruns
 - Saved settings, invalid reports, light timeouts, ten disable/enable cycles,

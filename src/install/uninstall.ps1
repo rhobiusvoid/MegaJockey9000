@@ -47,10 +47,13 @@ Remove-Item -Recurse -ErrorAction SilentlyContinue 'HKLM:\SOFTWARE\Microsoft\Win
 if (-not $Quiet) {
     Remove-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Mega Jockey Panel'
     if ($Settings) {
-        Remove-Item -Recurse -ErrorAction SilentlyContinue 'HKLM:\SOFTWARE\MegaJockey9000', "$env:APPDATA\Mega Jockey Panel"
+        # Not Remove-Item: that wants more rights to HKLM\SOFTWARE than an administrator has.
+        $hklm = [Microsoft.Win32.Registry]::LocalMachine
+        $hklm.DeleteSubKeyTree('SOFTWARE\MegaJockey9000', $false)
+        Remove-Item -Recurse -ErrorAction SilentlyContinue "$env:APPDATA\Mega Jockey Panel"
         # and what each USB port has of its own
         Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_0A7B&PID_D000' -ErrorAction SilentlyContinue | ForEach-Object {
-            Remove-Item -Recurse -ErrorAction SilentlyContinue "$($_.PSPath)\Device Parameters\mj9000"
+            $hklm.DeleteSubKeyTree("SYSTEM\CurrentControlSet\Enum\USB\VID_0A7B&PID_D000\$($_.PSChildName)\Device Parameters\mj9000", $false)
         }
     }
     Write-Host 'Mega Jockey 9000 driver removed.'

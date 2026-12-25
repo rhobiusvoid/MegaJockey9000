@@ -21,7 +21,7 @@ if ($LASTEXITCODE) { throw 'It does not compile.' }
 Copy-Item "$obj\live.exe" "$obj\live_sbc.exe" -Force # by this name the service takes it for a program like Steelbound
 
 function Get-Saved { (Get-ItemProperty 'HKLM:\SOFTWARE\MegaJockey9000\Controller').PSObject.Properties | Where-Object { $_.Value -is [byte[]] } | ForEach-Object { "$($_.Name)=$([BitConverter]::ToString($_.Value))" } }
-$before = Get-Saved
+$before = @(Get-Saved)
 $bad = 0
 foreach ($w in $Which) {
     "--- $w"
@@ -32,6 +32,7 @@ foreach ($w in $Which) {
         & $mjctl native | Out-Null; Start-Sleep 3
     } else { & "$obj\live.exe" $w; $bad += $LASTEXITCODE }
 }
-if (Compare-Object $before (Get-Saved)) { 'FAIL  the saved settings changed'; $bad++ } else { 'ok    the saved settings are as before' }
+if (-not $before) { 'nothing had been saved before, so there is nothing to compare' }
+elseif (Compare-Object $before @(Get-Saved)) { 'FAIL  the saved settings changed'; $bad++ } else { 'ok    the saved settings are as before' }
 "$bad failed in all"
 exit $bad
