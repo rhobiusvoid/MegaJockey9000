@@ -18,7 +18,7 @@ extern "C" {
 #define SBC_PID 0xD000
 
 #define SBC_DRIVER_VERSION_MAJOR 0
-#define SBC_DRIVER_VERSION_MINOR 7
+#define SBC_DRIVER_VERSION_MINOR 8
 
 /* ---- USB side ---------------------------------------------------------- */
 

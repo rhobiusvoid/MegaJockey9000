@@ -281,10 +281,23 @@ BOOLEAN EvtUsbReadersFailed(WDFUSBPIPE Pipe, NTSTATUS Status, USBD_STATUS UsbdSt
 
 /* ---- Persistence ------------------------------------------------------- */
 
+/* Windows keeps the device's own key for each USB port, and the controller has no
+ * serial number to tell it by. So everything is saved here as well, and this copy
+ * counts. The installer makes the key and lets this process write to it. */
+#define SHARED_KEY L"SOFTWARE\\MegaJockey9000\\Controller"
+
+static void SharedSave(PCWSTR name, const void *data, ULONG len)
+{
+    HKEY key;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, SHARED_KEY, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) return;
+    RegSetValueExW(key, name, 0, REG_BINARY, (const BYTE *)data, len);
+    RegCloseKey(key);
+}
+
 static NTSTATUS RegOpen(WDFDEVICE Device, ACCESS_MASK access, WDFKEY *key)
 {
-    /* The one key a UMDF driver may write: our service's subkey of the
-     * device's hardware key. */
+    /* The one key the framework lets a UMDF driver write: our service's subkey
+     * of the device's hardware key. */
     return WdfDeviceOpenRegistryKey(Device, PLUGPLAY_REGKEY_DEVICE | WDF_REGKEY_DEVICE_SUBKEY,
                                     access, WDF_NO_OBJECT_ATTRIBUTES, key);
 }
@@ -294,6 +307,7 @@ static NTSTATUS RegSave(WDFDEVICE Device, PCWSTR name, const void *data, ULONG l
     UNICODE_STRING n;
     WDFKEY key;
     NTSTATUS status = RegOpen(Device, KEY_READ | KEY_SET_VALUE, &key);
+    SharedSave(name, data, len);
     if (!NT_SUCCESS(status)) return status;
     RtlInitUnicodeString(&n, name);
     status = WdfRegistryAssignValue(key, &n, REG_BINARY, len, (PVOID)data);
@@ -301,13 +315,17 @@ static NTSTATUS RegSave(WDFDEVICE Device, PCWSTR name, const void *data, ULONG l
     return status;
 }
 
-/* Bytes read, 0 if there is nothing usable. */
+/* Bytes read, 0 if there is nothing usable. key: the port's own, or NULL. */
 static ULONG RegLoad(WDFKEY key, PCWSTR name, UINT8 data[SBC_HID_FEATURE_MAX])
 {
     UNICODE_STRING n;
     ULONG len = 0, type = 0;
+    DWORD size = SBC_HID_FEATURE_MAX;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, SHARED_KEY, name, RRF_RT_REG_BINARY, NULL, data, &size) == ERROR_SUCCESS && size) return size;
+    if (!key) return 0;
     RtlInitUnicodeString(&n, name);
     if (!NT_SUCCESS(WdfRegistryQueryValue(key, &n, SBC_HID_FEATURE_MAX, data, &len, &type)) || type != REG_BINARY) return 0;
+    SharedSave(name, data, len); /* saved before 0.8, or while the shared key was missing */
     return len;
 }
 
@@ -315,13 +333,13 @@ static void ConfigLoad(WDFDEVICE Device, DEVICE_CONTEXT *c)
 {
     UINT8 b[SBC_HID_FEATURE_MAX], flags;
     ULONG len;
-    WDFKEY key;
+    WDFKEY key = NULL;
 
     sbc_settings_defaults(&c->Settings);
     sbc_cal_defaults(c->Cal);
     sbc_profile_defaults(&c->Profile);
     sbc_controls_defaults(&c->Controls);
-    if (!NT_SUCCESS(RegOpen(Device, KEY_READ, &key))) return;
+    if (!NT_SUCCESS(RegOpen(Device, KEY_READ, &key))) key = NULL; /* a port it was never saved on */
 
     /* Stored as the HID reports themselves; the decoders reject bad data. */
     if ((len = RegLoad(key, REG_SETTINGS, b)) != 0)    sbc_settings_decode(b, len, &c->Settings, &flags);
@@ -332,7 +350,7 @@ static void ConfigLoad(WDFDEVICE Device, DEVICE_CONTEXT *c)
     if ((len = RegLoad(key, REG_MAP, b)) != 0)         sbc_map_decode(b, len, &c->Controls.map, &flags);
     if ((len = RegLoad(key, REG_LAYER, b)) != 0)       sbc_layer_decode(b, len, &c->Controls.layer, &flags);
     if ((len = RegLoad(key, REG_MACROS, b)) != 0)      sbc_macros_decode(b, len, &c->Controls.macros, &flags);
-    WdfRegistryClose(key);
+    if (key) WdfRegistryClose(key);
     c->Profile.aim = c->Settings.aim;
 }
 

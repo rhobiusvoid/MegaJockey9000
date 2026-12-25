@@ -51,6 +51,15 @@ New-Service -Name MegaJockeySwitch -BinaryPathName "`"$dest\mjctl.exe`" service"
 $param = 'HKLM:\SYSTEM\CurrentControlSet\Services\MegaJockeySwitch\Parameters'
 New-Item -Force $param | Out-Null
 Set-ItemProperty $param SeparatePad 1 -Type DWord
+# Where the driver keeps the settings, whichever USB port the controller is on. The
+# process Windows runs it in (local service, user-mode drivers) may write here only.
+$shared = 'HKLM:\SOFTWARE\MegaJockey9000\Controller'
+if (-not (Test-Path $shared)) { New-Item -Force $shared | Out-Null }
+$acl = Get-Acl $shared
+foreach ($sid in 'S-1-5-19', 'S-1-5-84-0-0-0-0-0') {
+    $acl.SetAccessRule([Security.AccessControl.RegistryAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid), 'ReadKey, SetValue', 'Allow'))
+}
+Set-Acl $shared $acl
 
 Write-Host 'Adding the driver to Windows'
 foreach ($n in 'mj9000raw', 'mjpad', 'mj9000') {
