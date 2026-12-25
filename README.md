@@ -184,7 +184,8 @@ On one controller, on Windows 10 22H2 with test signing off:
   with lever travel simulated through the calibration
 - Lights from Python, C and the command line, and the Elite Dangerous example with a
   made-up game status
-- Steelbound 0.10.1: found the controller without Zadig, and a mission played with it
+- Steelbound 0.10.1: found the controller without Zadig, two missions played, and switching back
+  with its launcher still open
 - Moving the controller to a USB port it was never on: it works at once, with all its settings
 - Setup: installing, updating over a running panel, and removing it from Windows' list of apps
 - Random and damaged reports by the hundred thousand, with memory guarded against overruns
@@ -214,7 +215,7 @@ It fetches the Windows SDK and WDK from NuGet, runs the tests, and leaves the se
 | `src/mjctl` | Control tool, and sample code for the HID interface |
 | `kit` | [Lights from your game or script](kit/README.md) |
 | `src/setup` | The setup program |
-| `docs` | [Guide](docs/GUIDE.md), [USB protocol](docs/PROTOCOL.md), [HID interface](docs/HID.md), [lights](docs/LIGHTS.md) |
+| `docs` | [Guide](docs/GUIDE.md), [USB protocol](docs/PROTOCOL.md), [HID interface](docs/HID.md), [lights](docs/LIGHTS.md), [working on this project](docs/DEVELOPING.md) |
 
 ## Related projects
 

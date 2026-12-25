@@ -1,0 +1,31 @@
+name: Something is wrong
+description: The controller, the panel or the setup does not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what came instead?
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: In Mega Jockey Panel, open the Test page, choose "Copy report" and paste it here. It has versions, settings and error numbers, and does not name you.
+      render: text
+  - type: input
+    id: game
+    attributes:
+      label: Which game or program?
+      placeholder: Steelbound 0.10.1, Elite Dangerous, ...
+  - type: dropdown
+    id: always
+    attributes:
+      label: How often?
+      options: [Every time, Sometimes, Once]
+  - type: input
+    id: adapter
+    attributes:
+      label: How is the controller connected?
+      placeholder: Adapter cable, straight into the PC / through a hub / ...

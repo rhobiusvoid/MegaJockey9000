@@ -85,6 +85,9 @@ Xbox as before.
 **Nothing lights up except Cockpit Hatch.** It is waiting for you, as in the game. Press it, then
 Ignition, then Start.
 
+**Do I need Zadig or WinUSB first?** No. Setup brings everything, also for a controller that was never
+on this PC. Leftovers from Zadig or SBC v3.1 can stay; they are not used.
+
 **My view keeps turning.** The aiming lever has no spring: it stays where you leave it, and
 many games take that as still turning. Move it back to the middle, give it a larger dead zone on
 the Controls page, or try the *Joystick with mouse* preset.
@@ -105,8 +108,8 @@ only look once.
 **How do I move everything to another PC, or keep a copy?** Settings, *Back up…*.
 
 **How do I share my lights or controls?** *Save as…* at the top right makes a small file.
-Others open it with *Open…*. To have yours added to the project, attach it to an
-[issue](https://github.com/rhobiusvoid/MegaJockey9000/issues).
+Others open it with *Open…*. To have yours added to the project, choose *Share a
+preset* under [issues](https://github.com/rhobiusvoid/MegaJockey9000/issues/new/choose).
 
 **Can a game light the buttons?** Yes, if the game or a mod does its part. The [kit](../kit/README.md)
 has what they need, in Python and C, with an example.

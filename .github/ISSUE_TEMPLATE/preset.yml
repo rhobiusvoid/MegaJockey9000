@@ -1,0 +1,28 @@
+name: Share a preset
+description: Lights, controls or a light show you made and want others to have
+labels: [preset]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: What is it called?
+    validations: { required: true }
+  - type: textarea
+    id: about
+    attributes:
+      label: What is it for?
+      description: Which game, and anything one has to set in the game itself.
+    validations: { required: true }
+  - type: textarea
+    id: file
+    attributes:
+      label: The file
+      description: Use "Save as..." in Mega Jockey Panel, put the file in a .zip, and drag it here. GitHub does not take the file as it is.
+    validations: { required: true }
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Your permission
+      options:
+        - label: I made this, and it may become part of the project under its MIT licence.
+          required: true

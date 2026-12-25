@@ -1,0 +1,9 @@
+name: Idea, question or test result
+description: Something you miss, do not understand, or got to work where nobody had tried it
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Tell us
+      description: Results from Windows 11, with Secure Boot on, or with the blue-button controller are very welcome.
+    validations: { required: true }
