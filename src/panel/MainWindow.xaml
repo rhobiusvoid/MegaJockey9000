@@ -590,7 +590,17 @@
           <TextBlock Text="Show on the lights" Style="{StaticResource Head}"/>
           <CheckBox x:Name="ShowSwitches" Content="Toggle switches, on Comm 1 to 5" Margin="0,10,0,0"/>
           <CheckBox x:Name="ShowAim" Content="Aiming lever, on F1 to Line Color Change" Margin="0,8,0,0"/>
-          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Those nine light up the way the lever points. Override, in the middle, means it is at rest."/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Those nine light up the way the lever points, brighter the further it leans. Override, in the middle, means it is at rest."/>
+          <StackPanel x:Name="AimBox">
+            <Border Background="#01060E" CornerRadius="4" Margin="0,10,0,0" HorizontalAlignment="Left"><Canvas x:Name="AimGraph" Width="288" Height="100" ClipToBounds="True"/></Border>
+            <TextBlock Text="Right is further out, up is brighter." Style="{StaticResource Note}" Margin="0,6,0,0"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="AimStartText" DockPanel.Dock="Right"/><TextBlock Text="Starts at brightness"/></DockPanel>
+            <Slider x:Name="AimStart" Minimum="2" Maximum="15" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3" Margin="0,4,0,0" AutomationProperties.Name="Brightness of the slightest tilt"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="AimBendText" DockPanel.Dock="Right"/><TextBlock Text="Near rest"/></DockPanel>
+            <Slider x:Name="AimBend" Minimum="-100" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="20" Margin="0,4,0,0" AutomationProperties.Name="How slowly it brightens near rest"/>
+            <TextBlock Text="Override lights when it comes to rest" Margin="0,12,0,4"/>
+            <ComboBox x:Name="AimRest" AutomationProperties.Name="How long Override stays lit"/>
+          </StackPanel>
 
           <Separator Margin="0,18"/>
           <TextBlock Text="All lights" Style="{StaticResource Head}"/>

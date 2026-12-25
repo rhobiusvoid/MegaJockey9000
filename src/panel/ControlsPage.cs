@@ -351,6 +351,7 @@ namespace MegaJockey
             }
             WatchCombo(s);
             WatchExtras(s);
+            WatchAim(s);
             WatchShow(s);
             MovePictures(s, pressed);
             WatchTest(s);

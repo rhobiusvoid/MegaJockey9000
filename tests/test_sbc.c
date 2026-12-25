@@ -368,17 +368,45 @@ static void test_links(void)
       for (m = 0; m < 3; m++) /* round and round: Override and the like must not toggle */
       for (k = 0; k < (int)(sizeof to / sizeof *to); k++) {
           s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + to[k].x); s.axis[SBC_AXIS_AIM_Y] = (uint16_t)(0x8000 + to[k].y);
-          CHECK(sbc_aim(&s, cal) == to[k].at); s.aim = (uint8_t)(to[k].at + 1);
-          for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s);
-          for (i = 0; i < 9; i++) CHECK((p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level / 16 == 15) == (i == to[k].at));
+          sbc_aim(&s, cal); CHECK(s.aim == to[k].at + 1 && (s.lean > 0) == (to[k].at != SBC_AIM_REST));
+          for (i = 0; i < 1100; i++) sbc_panel_feed(&p, &f, &s); /* long enough for the one in the middle to go out */
+          for (i = 0; i < 9; i++) CHECK((p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level > 0) == (i == to[k].at && i != SBC_AIM_REST));
           CHECK(!p.on);
       }
       /* The buttons themselves work as before, and an unknown direction lights nothing. */
       s.buttons = B(OVERRIDE); for (i = 0; i < 20; i++) sbc_panel_feed(&p, &f, &s); s.buttons = 0; CHECK(p.on == B(OVERRIDE)); p.on = 0;
       s.aim = 0; for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s); for (i = 0; i < 9; i++) CHECK(p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level == 0);
       /* It shows while the start-up waits for a button, and keeps out of a sweep. */
-      s.aim = 1; sbc_panel_init(&p, 1); for (i = 0; i < 200; i++) sbc_panel_feed(&p, &f, &s); CHECK(p.step == 0 && LEVEL(F1) == 15);
+      s.aim = 1; s.lean = 0xFFFF; sbc_panel_init(&p, 1); for (i = 0; i < 200; i++) sbc_panel_feed(&p, &f, &s); CHECK(p.step == 0 && LEVEL(F1) == 15);
       f.step_count = 1; f.step[0] = (SBC_STEP){ SBC_STEP_SWEEP, SBC_SWEEP_GAME, 30 }; sbc_panel_init(&p, 1); for (i = 0; i < 100; i++) sbc_panel_feed(&p, &f, &s); CHECK(p.step == 0 && LEVEL(F1) == 0);
+
+      /* The further it leans the brighter, from 2, never going back, all the way to 15. */
+      { SBC_SETTINGS set; int last = 0, want, seen = 0, top, bends[] = { 50, 0, -100, 100 }, b;
+        #define OUT(btn) ((o[((btn) + 1) / 2 + 0] >> (4 * (((btn) + 1) % 2))) & 15)
+        sbc_profile_defaults(&f); sbc_settings_defaults(&set); for (k = 0; k < 9; k++) f.light[grid[k] - 3].follows = (uint8_t)(SBC_CTL_AIM + k + 1);
+        CHECK(f.aim.start == 2 && f.aim.bend == 50 && f.aim.rest == 3 && set.aim.start == 2 && set.aim.rest == 3);
+        for (b = 0; b < 4; b++) for (top = 15; top >= 3; top -= 6) {
+          f.aim.bend = (int8_t)bends[b]; set.aim = f.aim; set.pressed = (uint8_t)top; sbc_panel_init(&p, 0); last = 0; seen = 0;
+          for (k = 0x700; k <= 0x7F80; k += 0x40) {
+              s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + k); s.axis[SBC_AXIS_AIM_Y] = 0x8000; sbc_aim(&s, cal);
+              for (i = 0; i < 40; i++) sbc_panel_feed(&p, &f, &s);
+              sbc_out_auto(o, &s, &p, &f, &set); want = OUT(SBC_BTN_MANIPULATOR);
+              if (s.aim == 6) { CHECK(want >= 2 && want >= last && want <= top); if (!last) CHECK(want == 2 || bends[b] == -100); seen |= 1 << want; last = want; }
+          }
+          CHECK(last == top); if (top == 15 && b < 2) CHECK(seen == 0xFFFC); /* every level on the way */
+        }
+        /* Half way out it is still modest, unless the curve says otherwise. */
+        s.axis[SBC_AXIS_AIM_X] = 0x8000 + 0x600 + 0x3D00; sbc_aim(&s, cal); set.pressed = 15;
+        for (b = 0; b < 4; b++) { static const int lo[] = { 5, 8, 11, 3 }, hi[] = { 7, 9, 14, 4 }; f.aim.bend = (int8_t)bends[b]; sbc_panel_init(&p, 0); for (i = 0; i < 600; i++) sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &set); want = OUT(SBC_BTN_MANIPULATOR); if (want < lo[b] || want > hi[b]) printf("bend %d gives %d\n", bends[b], want); CHECK(want >= lo[b] && want <= hi[b]); }
+        /* Held still, its noise changes nothing. */
+        f.aim.bend = 0; sbc_panel_init(&p, 0); for (k = 0; k < 40; k++) { int lvl = -1; for (i = 0; i < 700; i++) { s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x9000 + k * 0x111 + (i * 7 % 5 - 2) * 0x40); sbc_aim(&s, cal); sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &set); if (i == 300) lvl = OUT(SBC_BTN_MANIPULATOR); if (i > 300 && OUT(SBC_BTN_MANIPULATOR) != lvl) { CHECK(!"steady"); break; } } }
+        /* The middle comes on for three seconds, goes out, and does so again after the next move. */
+        sbc_panel_init(&p, 0); for (top = 0; top < 2; top++) {
+          s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal); for (i = 0; i < 250 * 2; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
+          for (i = 0; i < 250 * 2; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0 && !p.on);
+          s.axis[SBC_AXIS_AIM_X] = 0xC000; sbc_aim(&s, cal); for (i = 0; i < 100; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0 && LEVEL(MANIPULATOR) > 2); }
+        s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal); f.aim.rest = SBC_AIM_STAYS; for (i = 0; i < 250 * 90; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
+        f.aim.rest = 0; for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0); }
       sbc_parse(REST, 26, &s); }
 
     /* The new behaviours. */
@@ -717,6 +745,10 @@ static void test_features(void)
         sbc_settings_defaults(&s); CHECK(s.combo == four && !s.nocombo && sbc_settings_valid(&s));
         s.combo = own; sbc_settings_encode(a, &s, 0); CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.combo == own);
         CHECK(sbc_settings_decode(a, 8, &t, &f) && t.combo == four); /* as saved before there was a choice */
+        CHECK(sbc_settings_decode(a, 13, &t, &f) && t.combo == own && t.aim.start == 2 && t.aim.bend == 50 && t.aim.rest == 3); /* by 0.6 */
+        a[13] = 0; a[14] = a[15] = 0; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.start == 2 && t.aim.rest == 3); /* a program that knows nothing of it */
+        a[13] = 7; a[14] = (uint8_t)-30; a[15] = 0; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.start == 7 && t.aim.bend == -30 && t.aim.rest == 0);
+        a[13] = 16; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[13] = 7; a[14] = 101; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[14] = 0; a[15] = 61; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[15] = 255; CHECK(sbc_settings_decode(a, sizeof a, &t, &f));
         memset(a + 8, 0, 5); CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.combo == four);
         s.combo = 1ULL << SBC_BTN_F1; CHECK(!sbc_settings_valid(&s)); s.combo = own | 1ULL << SBC_BTN_FILTER; CHECK(!sbc_settings_valid(&s));
         for (i = fired = 0; i < 2000; i++) fired += sbc_combo_feed(&w, four, four); CHECK(fired == 0); /* held since before the start */

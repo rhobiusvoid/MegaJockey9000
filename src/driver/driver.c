@@ -248,7 +248,7 @@ void EvtUsbRead(WDFUSBPIPE Pipe, WDFMEMORY Buffer, size_t Length, WDFCONTEXT Con
     if (c->LetGo) { c->LetGo--; sbc_reports_neutral(&r); }
     else          sbc_map_run(&c->Mapper, &c->Controls, &s, c->Cal, &r);
     s.modes = c->Mapper.modes;
-    s.aim = (UINT8)(sbc_aim(&s, c->Cal) + 1);
+    sbc_aim(&s, c->Cal);
     c->State = s;
     /* Send changes at once, and repeat an unchanged state every 100 ms so that
      * a program which has only just started reading learns it too. */
@@ -333,6 +333,7 @@ static void ConfigLoad(WDFDEVICE Device, DEVICE_CONTEXT *c)
     if ((len = RegLoad(key, REG_LAYER, b)) != 0)       sbc_layer_decode(b, len, &c->Controls.layer, &flags);
     if ((len = RegLoad(key, REG_MACROS, b)) != 0)      sbc_macros_decode(b, len, &c->Controls.macros, &flags);
     WdfRegistryClose(key);
+    c->Profile.aim = c->Settings.aim;
 }
 
 /* ---- HID requests ------------------------------------------------------ */
@@ -438,6 +439,7 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
     } else if (feature && id == SBC_HID_ID_SETTINGS) {
         SBC_SETTINGS old = c->Settings;
         ok = sbc_settings_decode(in, len, &c->Settings, &flags);
+        c->Profile.aim = c->Settings.aim;
         if (ok && (old.mode != c->Settings.mode || old.startup != c->Settings.startup || flags & SBC_FLAG_RESTART))
             sbc_panel_init(&c->Panel, c->Settings.startup);
         c->Panel.preview = 0; /* show what was just changed */

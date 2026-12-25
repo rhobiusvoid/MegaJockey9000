@@ -76,12 +76,15 @@ Its device is named `HID\VID_0A7B&PID_D000&IG_00`. Programs that use XInput skip
 `IG_` in its name when they look for others, as on every Xbox controller; without it they
 list the controller twice.
 
-## Settings: feature report 3 (13 bytes)
+## Settings: feature report 3 (16 bytes)
 
 `03`, flags, mode (0 off, 1 simple, 2 [game](LIGHTS.md)), pressed, idle and gear
 brightness (0-15), start-up sequence (0 or 1), 1 to turn the mode switch combo off, and
 the combo's buttons as 5 bytes, bit 0 = button 1. It takes two or more of buttons 1-34; all
-zero means Eject, Cockpit Hatch, Ignition and Start. Changing the mode
+zero means Eject, Cockpit Hatch, Ignition and Start. The last three are for lights that show
+the aiming lever: brightness of the slightest tilt (1-15; 0 means the usual 2, 50, 3), a bend
+from -100 to 100 as in report 15, and how many seconds the one for rest is lit (0-60, 255 =
+all the while). Changing the mode
 or the start-up setting restarts the lights. Flag bit 0 also saves them across replugging and restarts.
 
 ## Calibration: feature report 4 (66 bytes)

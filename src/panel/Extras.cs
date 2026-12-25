@@ -247,7 +247,7 @@ namespace MegaJockey
                 curveAxis = axes[0];
                 var c = controls.Curves[curveAxis];
                 Get<Slider>("Bend").Value = c.Bend; Get<Slider>("CurveStart").Value = c.Start; Get<Slider>("CurveEnd").Value = c.End;
-                Get<TextBlock>("BendText").Text = c.Bend == 0 ? "even" : c.Bend > 0 ? c.Bend + "% finer" : -c.Bend + "% quicker";
+                Get<TextBlock>("BendText").Text = BendText(c.Bend);
                 Get<TextBlock>("CurveStartText").Text = c.Start + "%"; Get<TextBlock>("CurveEndText").Text = c.End + "%";
                 Get<Button>("CurvePlain").IsEnabled = axes.Any(i => !controls.Curves[i].Plain);
                 var g = Get<Canvas>("CurveGraph");

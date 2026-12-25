@@ -223,6 +223,8 @@ namespace MegaJockey
                 tick.Click += (o, e) => { pair.Item3(tick.IsChecked == true); Changed(); };
             }
 
+            BuildAim();
+
             Choice("IdleAfter", IdleTimes.Select(m => m == 0 ? "Never" : m == 1 ? "After 1 minute" : "After " + m + " minutes").ToList(),
                 () => Enumerable.Range(0, IdleTimes.Length).OrderBy(i => Math.Abs(IdleTimes[i] - live.IdleMinutes)).First(),
                 v => { live.IdleMinutes = IdleTimes[v]; if (v > 0 && live.IdleEffect == Idle.Nothing) live.IdleEffect = Idle.Dark; });
@@ -234,6 +236,44 @@ namespace MegaJockey
                 Send(live.EncodeProfile(Lights.IdleNow));
             };
         }
+
+        // ---- Lights that show the aiming lever ----------------------------
+
+        static readonly int[] AimRests = { 0, 1, 2, 3, 5, 10, 30, Lights.AimStays };
+        Polyline aimLine;
+        Ellipse aimDot;
+
+        void BuildAim()
+        {
+            var g = Get<Canvas>("AimGraph");
+            for (int i = 1; i < 3; i++) g.Children.Add(new Line { Y1 = i * g.Height / 3, Y2 = i * g.Height / 3, X2 = g.Width, Stroke = Paint(0x14283A), StrokeThickness = 1 });
+            aimLine = new Polyline { Stroke = Bright, StrokeThickness = 2 }; g.Children.Add(aimLine);
+            aimDot = Put(g, new Ellipse { Width = 9, Height = 9, Fill = Green }, 0, 0);
+            var start = Get<Slider>("AimStart"); var bend = Get<Slider>("AimBend");
+            start.ValueChanged += (o, e) => { if (!filling) { live.AimStart = (int)start.Value; Changed(); } };
+            bend.ValueChanged += (o, e) => { if (!filling) { live.AimBend = (int)bend.Value; Changed(); } };
+            Choice("AimRest", AimRests.Select(t => t == 0 ? "Not at all" : t == Lights.AimStays ? "For as long as it is there" : t == 1 ? "For 1 second" : "For " + t + " seconds").ToList(),
+                () => Enumerable.Range(0, AimRests.Length).OrderBy(i => Math.Abs(AimRests[i] - live.AimRest)).First(), v => live.AimRest = AimRests[v]);
+            refresh.Add(() =>
+            {
+                Get<StackPanel>("AimBox").Visibility = live.FollowsAim ? Visibility.Visible : Visibility.Collapsed;
+                start.Value = live.AimStart; bend.Value = live.AimBend;
+                Get<TextBlock>("AimStartText").Text = live.AimStart.ToString();
+                Get<TextBlock>("AimBendText").Text = BendText(live.AimBend);
+                aimLine.Points = new PointCollection(Enumerable.Range(0, 73).Select(i => new Point(i / 72.0 * g.Width, g.Height - 2 - (g.Height - 6) * live.AimLevel(Math.Max(0.0001, i / 72.0)) / 15)));
+            });
+        }
+
+        void WatchAim(Status s)
+        {
+            if (!OnLights || !live.FollowsAim) return;
+            var g = Get<Canvas>("AimGraph");
+            double x = Math.Min(1, Math.Max(Math.Abs(s.Axes[0] - 0x8000), Math.Abs(s.Axes[1] - 0x8000)) / 32767.0);
+            if (x < 0.03) x = 0; // as in the driver
+            Canvas.SetLeft(aimDot, x * g.Width - 4.5);
+            Canvas.SetTop(aimDot, g.Height - 2 - (g.Height - 6) * live.AimLevel(x) / 15 - 4.5);
+        }
+        static string BendText(int bend) { return bend == 0 ? "even" : bend > 0 ? bend + "% finer" : -bend + "% quicker"; }
 
         /// <summary>Lights lamps for a moment whatever the settings, so they can be found.</summary>
         void LightUp(IEnumerable<int> which)

@@ -167,6 +167,15 @@ namespace MegaJockey
             Check(followed("F1") == 65 && followed("Tank Detach") == 66 && followed("Override") == 69 && followed("Manipulator") == 70 && followed("Line Color Change") == 73 && followed("Comm 1") == 0, "the aiming lever on nine buttons");
             Get<CheckBox>(w, "ShowSwitches").IsChecked = true; Get<CheckBox>(w, "ShowSwitches").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Check(followed("Comm 5") == Controls.Index("VT Location switch") + 1 && followed("F1") == 65, "together with the switches");
             { var both = Lights.Decode(sent.Last(m => m[0] == 3), sent.Last(m => m[0] == 6)); Check(both.ShowsAim && both.ShowsSwitches && Lights.FromJson(both.ToJson()).Same(both), "read back, also from a file"); both.ShowAim(false); Check(both.Same(Lights.Preset("Switches on Comm")), "and off again"); }
+            // How they show it: from dim to bright, and the middle one for a while
+            Func<byte[]> set3 = () => sent.Last(m => m[0] == 3); Check(set3().Length == 16 && set3()[13] == 2 && set3()[14] == 50 && set3()[15] == 3 && Get<StackPanel>(w, "AimBox").Visibility == Visibility.Visible, "starts at 2, off after 3 seconds");
+            Get<Slider>(w, "AimStart").Value = 4; Get<Slider>(w, "AimBend").Value = -30; Get<ComboBox>(w, "AimRest").SelectedItem = "For as long as it is there"; Check(set3()[13] == 4 && set3()[14] == 226 && set3()[15] == 255 && Get<TextBlock>(w, "AimBendText").Text == "30% quicker", "changed");
+            { var l = Lights.Decode(set3(), sent.Last(m => m[0] == 6)); Check(l.AimStart == 4 && l.AimBend == -30 && l.AimRest == 255 && Lights.FromJson(l.ToJson()).Same(l), "read back, also from a file");
+              Check(Lights.Preset("Night").WithOwnOf(l).AimStart == 4 && l.Clone().WithOwnOf(Lights.Game()).AimStart == 4, "a preset keeps the curve, a file brings its own");
+              foreach (var bad in new[] { "\"aimStart\":4|\"aimStart\":16", "\"aimBend\":-30|\"aimBend\":-101", "\"aimRest\":255|\"aimRest\":61" }) { string was = l.ToJson(), now = was.Replace(bad.Split('|')[0], bad.Split('|')[1]); bool refused = false; try { Lights.FromJson(now); } catch (FormatException) { refused = true; } Check(was != now && refused, "rejects " + bad.Split('|')[1]); }
+              var older = Lights.FromJson(l.ToJson().Replace("\"aimStart\":4,\"aimBend\":-30,\"aimRest\":255,", "")); Check(older.AimStart == 2 && older.AimBend == 50 && older.AimRest == 3, "files from before 0.7"); Check(Lights.Decode(new byte[] { 3, 0, 2, 15, 0, 15, 1, 0 }, sent.Last(m => m[0] == 6)).AimStart == 2, "and drivers");
+              l.AimStart = 2; l.AimBend = 50; Check(l.AimLevel(0) == 0 && l.AimLevel(0.001) >= 2 && l.AimLevel(0.001) < 2.1 && l.AimLevel(0.5) > 5 && l.AimLevel(0.5) < 7 && l.AimLevel(1) == 15, "gradual"); }
+            w.ShowStatus(new Status { State = LinkState.Ready, Axes = new[] { 0xFFFF, 0x8000, 0x8000, 0x8000, 0x8000, 0, 0, 0 } }); Check(Canvas.GetLeft(Get<Canvas>(w, "AimGraph").Children.OfType<System.Windows.Shapes.Ellipse>().Single()) > 280, "the dot follows the lever"); w.ShowStatus(new Status { State = LinkState.Ready });
             Check(Lights.AimButtons.Distinct().Count() == 9 && Controls.Linkable.Length == 73 && Controls.Linkable[Controls.FirstAim + 4] == "Aiming lever at rest", "nine ways"); Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(Get<CheckBox>(w, "ShowAim").IsChecked == false, "undone");
 
             // Controls page: edits wait for Save
@@ -339,7 +348,7 @@ namespace MegaJockey
             sent.Clear(); click("ComboChoose"); Check(sent.Last()[0] == 3 && sent.Last()[7] == 1, "the old combo is off meanwhile");
             hold(1 << 22); hold(0); Check(sent.Last()[7] == 1, "one button is not enough");
             hold(1 << 22); hold(1 << 22 | 1 << 23); hold(1 << 23); hold(0);
-            Check(Get<TextBlock>(w, "ComboText").Text == "F1 + F2" && sent[sent.Count - 2][7] == 0 && sent[sent.Count - 2][10] == 0xC0 && sent[sent.Count - 2].Length == 13, "own combo");
+            Check(Get<TextBlock>(w, "ComboText").Text == "F1 + F2" && sent[sent.Count - 2][7] == 0 && sent[sent.Count - 2][10] == 0xC0 && sent[sent.Count - 2].Length == 16, "own combo");
             Get<RadioButton>(w, "LightsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Night"; Check(sent[sent.Count - 2][10] == 0xC0 && (string)Get<ComboBox>(w, "Presets").SelectedItem == "Night", "presets keep it");
             Get<RadioButton>(w, "ControlsPage").IsChecked = true; click("ComboDefault"); Check(sent[sent.Count - 2][8] == 0x78 && !Get<Button>(w, "ComboDefault").IsEnabled, "default brought back");
             click("Revert");
@@ -440,7 +449,7 @@ namespace MegaJockey
             }
             if (args2 == "show") { Get<RadioButton>(w, "ShowPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Scanner"; }
             if (args2 == "bar") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Joystick with mouse"; Get<RadioButton>(w, "MegaView").IsChecked = true; foreach (ListBoxItem i in Get<ListBox>(w, "ControlList").Items) i.IsSelected = "Aiming lever left/right".Equals(i.ToolTip); w.ShowStatus(s); }
-            if (args2 == "aim") { var a = Lights.Preset("Switches on Comm"); a.ShowAim(true); w.ShowLoaded(a, new Controls()); w.ShowStatus(s); }
+            if (args2 == "aim") { var a = Lights.Preset("Switches on Comm"); a.ShowAim(true); Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowLoaded(a, new Controls()); Get<Expander>(w, "Fine").IsExpanded = false; s.Axes[0] = 0xD000; w.ShowStatus(s); Reveal(w); w.Window.UpdateLayout(); Get<StackPanel>(w, "AimBox").BringIntoView(); }
             if (args2 == "edit") { var g = new GameSettings(); w.UseSettings(g); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson() }); w.EditGame(g.Games[0]); w.ShowStatus(s); }
             if (args2 == "games") { var g = new GameSettings { Active = "Mech", KeepRunning = true }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }

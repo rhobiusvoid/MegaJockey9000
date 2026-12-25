@@ -18,7 +18,7 @@ extern "C" {
 #define SBC_PID 0xD000
 
 #define SBC_DRIVER_VERSION_MAJOR 0
-#define SBC_DRIVER_VERSION_MINOR 6
+#define SBC_DRIVER_VERSION_MINOR 7
 
 /* ---- USB side ---------------------------------------------------------- */
 
@@ -67,7 +67,8 @@ typedef struct {
     uint8_t  tuner;                 /* 0..15                                  */
     int8_t   gear;                  /* R -2, N -1, between 0, 1..5            */
     uint8_t  modes;                 /* SBC_MODE_*, set by whoever runs the map */
-    uint8_t  aim;                   /* sbc_aim() + 1, 0 = not known           */
+    uint8_t  aim;                   /* which way the aiming lever points + 1, 0 = not known; see sbc_aim() */
+    uint16_t lean;                  /* and how far, 65535 = all the way       */
 } SBC_STATE;
 
 /* Everything that is either on or off, in one numbering: the 39 buttons, then
@@ -100,8 +101,9 @@ typedef struct {
 void     sbc_cal_defaults(SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 int      sbc_cal_valid(const SBC_AXIS_CAL *c);
 uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c);
-/* Which way the aiming lever points, 0..8; SBC_AIM_REST within its dead zone. */
-int      sbc_aim(const SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
+/* Fills in which of nine ways the aiming lever points, SBC_AIM_REST within its
+ * dead zone, and how far. */
+void     sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 
 /* How a control answers, applied after calibration. curve bends it: positive is
  * finer near rest, negative quicker. start is where it jumps to as soon as it
@@ -141,6 +143,14 @@ enum {
     SBC_LIGHTS_GAME   = 2  /* behaves like the panel in Steel Battalion      */
 };
 
+/* How lamps show the aiming lever: they grow brighter the further it leans. */
+#define SBC_AIM_STAYS 255
+typedef struct {
+    uint8_t start;   /* 1..15, as soon as it leaves rest. At 1 lamps flicker */
+    int8_t  bend;    /* -100..100, as SBC_CURVE.curve                        */
+    uint8_t rest;    /* seconds the one for rest is lit, 0..60 or SBC_AIM_STAYS */
+} SBC_AIM_LIGHT;
+
 typedef struct {
     uint8_t mode;    /* SBC_LIGHTS_*                              */
     uint8_t pressed; /* 0..15, button lamp while held             */
@@ -149,6 +159,7 @@ typedef struct {
     uint8_t startup; /* game mode only: 1 = play the start-up     */
     uint8_t nocombo; /* 1 = the mode switch combo is off          */
     uint64_t combo;  /* the buttons it takes, SBC_COMBO_ALLOWED   */
+    SBC_AIM_LIGHT aim;
 } SBC_SETTINGS;
 
 void sbc_settings_defaults(SBC_SETTINGS *s);
@@ -228,6 +239,7 @@ typedef struct {
     SBC_STEP  step[SBC_MAX_STEPS];
     SBC_LIGHT light[SBC_LAMP_BUTTONS]; /* from Eject                          */
     SBC_SHOW  show;             /* has a report of its own                    */
+    SBC_AIM_LIGHT aim;          /* a copy of the one in SBC_SETTINGS          */
 } SBC_PROFILE;
 
 void sbc_profile_defaults(SBC_PROFILE *f);
@@ -262,6 +274,10 @@ typedef struct {
     uint8_t  show;    /* light show covering the panel: SBC_WAVE_* + 1        */
     uint8_t  preview; /* 1 = idle lights now, until something is touched     */
     uint8_t  aim;     /* as in SBC_STATE                                      */
+    uint16_t lean;
+    uint16_t rested;  /* frames since the aiming lever came to rest            */
+    uint8_t  aim_level; /* what its lamp is on its way to, 0..SBC_FULL         */
+    uint64_t pointed; /* buttons lit by the aiming lever, bit n = SBC_BTN_n    */
     uint32_t show_from; /* ticks when the show began                          */
     int8_t   gear;
 } SBC_PANEL;
@@ -322,9 +338,9 @@ void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_U
 
 /* Report 3, feature: [1] flags, [2] mode, [3] pressed, [4] idle, [5] gear,
  * [6] startup, [7] nocombo, [8..12] the combo's buttons, bit n = button n, or
- * all 0 for the usual four                                                  */
+ * all 0 for the usual four; [13..15] SBC_AIM_LIGHT, start 0 for the usual   */
 #define SBC_HID_ID_SETTINGS    3
-#define SBC_HID_SETTINGS_LEN   13
+#define SBC_HID_SETTINGS_LEN   16
 
 /* Report 4, feature: [1] flags, then 8 x {min, center, max, deadzone} u16le */
 #define SBC_HID_ID_CAL         4

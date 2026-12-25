@@ -39,6 +39,7 @@ int sbc_parse(const uint8_t *raw, size_t len, SBC_STATE *s)
     s->gear  = (int8_t)raw[25];
     s->modes = 0;
     s->aim = 0;
+    s->lean = 0;
     return 1;
 }
 
@@ -88,17 +89,22 @@ uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c)
     return (uint16_t)(0x8000u + (v - hi) * 0x7FFFu / (c->max - hi));
 }
 
-int sbc_aim(const SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT])
+void sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT])
 {
     int x = sbc_cal_apply(s->axis[SBC_AXIS_AIM_X], &cal[SBC_AXIS_AIM_X]) - 0x8000;
     int y = sbc_cal_apply(s->axis[SBC_AXIS_AIM_Y], &cal[SBC_AXIS_AIM_Y]) - 0x8000;
     int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, col = 1, row = 1;
+    int far = (ax > ay ? ax : ay) * 2;
+    s->lean = 0;
+    s->aim = SBC_AIM_REST + 1;
     /* A little past the dead zone, or noise at its edge would flicker. */
-    if (ax < 0x0400 && ay < 0x0400) return SBC_AIM_REST;
+    if (far < 0x0800) return;
+    far += far / 32; /* the last bit counts as all the way */
+    s->lean = (uint16_t)(far > 0xFFFF ? 0xFFFF : far);
     /* Eight equal slices; 2/5 is close to the tangent of 22.5 degrees. */
     if (ax * 5 > ay * 2) col = x < 0 ? 0 : 2;
     if (ay * 5 > ax * 2) row = y < 0 ? 0 : 2;
-    return row * 3 + col;
+    s->aim = (uint8_t)(row * 3 + col + 1);
 }
 
 #define TRACK_EDGE  0x6000 /* this far from the middle counts as an edge       */
@@ -209,6 +215,13 @@ int sbc_track_result(const SBC_TRACK *t, int axis, SBC_AXIS_CAL *c)
 
 /* ---- Lights ------------------------------------------------------------ */
 
+static void aim_light_defaults(SBC_AIM_LIGHT *a)
+{
+    a->start = 2;  /* the dimmest that does not flicker                       */
+    a->bend  = 50; /* lamps look much brighter than their number at the low end */
+    a->rest  = 3;
+}
+
 void sbc_settings_defaults(SBC_SETTINGS *s)
 {
     memset(s, 0, sizeof(*s));
@@ -218,12 +231,14 @@ void sbc_settings_defaults(SBC_SETTINGS *s)
     s->idle    = 0;
     s->gear    = SBC_LAMP_MAX;
     s->startup = 1;
+    aim_light_defaults(&s->aim);
 }
 
 int sbc_settings_valid(const SBC_SETTINGS *s)
 {
     return s->mode <= SBC_LIGHTS_GAME && s->startup <= 1 && s->nocombo <= 1 && s->pressed <= SBC_LAMP_MAX &&
            s->idle <= SBC_LAMP_MAX && s->gear <= SBC_LAMP_MAX &&
+           s->aim.start >= 1 && s->aim.start <= SBC_LAMP_MAX && s->aim.bend >= -100 && s->aim.bend <= 100 && (s->aim.rest <= 60 || s->aim.rest == SBC_AIM_STAYS) &&
            !(s->combo & ~SBC_COMBO_ALLOWED) && s->combo & (s->combo - 1); /* two or more */
 }
 
@@ -282,6 +297,7 @@ void sbc_profile_defaults(SBC_PROFILE *f)
     };
     int i;
     memset(f, 0, sizeof(*f));
+    aim_light_defaults(&f->aim);
     f->attack = 4 * 16;
     f->release = 1 * 16;
     f->pulse = 2 * 16;
@@ -528,15 +544,39 @@ static void step_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t hit, uint64_
     }
 }
 
+/* How bright the lamp for the aiming lever's direction should be now. */
+static void aim_frame(SBC_PANEL *p, const SBC_PROFILE *f)
+{
+    int to = 0;
+    p->pointed = 0;
+    if (p->aim == SBC_AIM_REST + 1) {
+        if (p->rested < 0xFFFF) p->rested++;
+        if (f->aim.rest == SBC_AIM_STAYS || p->rested <= f->aim.rest * 30) to = SBC_FULL;
+        p->aim_level = (uint8_t)to;
+        return;
+    }
+    p->rested = 0;
+    if (p->aim) {
+        SBC_CURVE c = { 0, 0, 100 };
+        c.curve = f->aim.bend;
+        to = f->aim.start * 16;
+        to += (int)((uint32_t)(SBC_FULL - to) * sbc_curve_apply(p->lean, SBC_AXIS_PEDAL_LEFT, &c) / 0xFFFF);
+        /* Its noise must not make a lamp jump between two levels. */
+        if (p->aim_level && to != SBC_FULL && to - p->aim_level < 6 && p->aim_level - to < 6) to = p->aim_level;
+    }
+    p->aim_level = (uint8_t)to;
+}
+
 void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
 {
-    uint64_t hit = controls & ~p->held, lit_by = 0, lit_hit, pointed = 0;
+    uint64_t hit = controls & ~p->held, lit_by = 0, lit_hit;
     int i, press;
 
+    aim_frame(p, f);
     for (i = 0; i < SBC_LAMP_BUTTONS; i++) {
         int from = f->light[i].follows;
         /* A direction only shows; it must not switch a lamp that toggles. */
-        if (from > SBC_CTL_AIM) { if (p->aim && from == SBC_CTL_AIM + p->aim) pointed |= 1ULL << (i + SBC_BTN_EJECT); from = 0; }
+        if (from > SBC_CTL_AIM) { if (p->aim_level && from == SBC_CTL_AIM + p->aim) p->pointed |= 1ULL << (i + SBC_BTN_EJECT); from = 0; }
         if (controls >> (i + SBC_BTN_EJECT) & 1 || (from && controls >> (from - 1) & 1))
             lit_by |= 1ULL << (i + SBC_BTN_EJECT);
     }
@@ -556,6 +596,7 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
         hit = lit_hit = 0; /* the first step may be waiting for this very button */
     }
     press = p->step == SBC_RUNNING || f->step[p->step].type == SBC_STEP_PRESS;
+    if (!press) p->pointed = 0;
     if (p->step == SBC_RUNNING) running_frame(p, f, lit_hit, -1);
     else                        step_frame(p, f, hit, lit_hit);
 
@@ -563,9 +604,13 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
         const SBC_LIGHT *l = &f->light[i - SBC_BTN_EJECT];
         int held = (press ? lit_by : controls) >> i & 1;
         if (press && (l->does == SBC_DO_PULSE_HELD || l->does == SBC_DO_BLINK)) held = 0; /* moves by itself */
-        if (press && pointed >> i & 1) held = 1;
-        lamp_step(&p->lamp[i + 1 - SBC_LAMP_FIRST], held,
-                  l->attack ? l->attack : f->attack, l->release ? l->release : f->release);
+        int up = l->attack ? l->attack : f->attack, down = l->release ? l->release : f->release;
+        SBC_LAMP *lamp = &p->lamp[i + 1 - SBC_LAMP_FIRST];
+        if (press && !held && p->pointed >> i & 1 && lamp->mode == LAMP_FADE) {
+            /* Not lit by anything else, so it can show how far the lever leans. */
+            int v = lamp->level, to = p->aim_level;
+            lamp->level = clamp(v < to ? (v + up < to ? v + up : to) : (v - down > to ? v - down : to));
+        } else lamp_step(lamp, held, up, down);
     }
 
     /* Gear lamps switch over faster than buttons fade. */
@@ -611,6 +656,7 @@ void sbc_panel_feed(SBC_PANEL *p, const SBC_PROFILE *f, const SBC_STATE *s)
     int i, touched;
     p->seen |= sbc_controls(s); /* a tap shorter than a frame still counts */
     p->aim = s->aim;
+    p->lean = s->lean;
     p->divider += 30;
     if (p->divider < 250) return;
     p->divider -= 250;
@@ -661,6 +707,8 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
             case SBC_IDLE_BREATHE: v = wave_level(p->ticks * 340u); floor = 0; break;
             }
             v = floor + v * (top - floor) / SBC_FULL;
+            /* Turned down, a lamp the aiming lever has just lit would be out or flicker. */
+            if (!idle && !gear && !p->show && p->pointed >> (lamp - 1) & 1 && v < f->aim.start) v = f->aim.start < top ? f->aim.start : top;
             sbc_out_set_lamp(out, lamp, (uint8_t)v);
         }
         return;
@@ -1490,6 +1538,7 @@ void sbc_settings_encode(uint8_t out[SBC_HID_SETTINGS_LEN], const SBC_SETTINGS *
     out[6] = s->startup;
     out[7] = s->nocombo;
     for (i = 0; i < 5; i++) out[8 + i] = (uint8_t)(s->combo >> 8 * i);
+    out[13] = s->aim.start; out[14] = (uint8_t)s->aim.bend; out[15] = s->aim.rest;
 }
 
 int sbc_settings_decode(const uint8_t *in, size_t len, SBC_SETTINGS *s, uint8_t *flags)
@@ -1499,8 +1548,10 @@ int sbc_settings_decode(const uint8_t *in, size_t len, SBC_SETTINGS *s, uint8_t 
     if (len < 8 || in[0] != SBC_HID_ID_SETTINGS) return 0;
     memset(&t, 0, sizeof(t));
     t.mode = in[2]; t.pressed = in[3]; t.idle = in[4]; t.gear = in[5]; t.startup = in[6]; t.nocombo = in[7];
-    for (i = 8; i < SBC_HID_SETTINGS_LEN && i < len; i++) t.combo |= (uint64_t)in[i] << 8 * (i - 8);
+    for (i = 8; i < 13 && i < len; i++) t.combo |= (uint64_t)in[i] << 8 * (i - 8);
     if (!t.combo) t.combo = SBC_COMBO;
+    if (len < SBC_HID_SETTINGS_LEN || !in[13]) aim_light_defaults(&t.aim); /* from before 0.7 */
+    else { t.aim.start = in[13]; t.aim.bend = (int8_t)in[14]; t.aim.rest = in[15]; }
     if (!sbc_settings_valid(&t)) return 0;
     *s = t;
     *flags = in[1];
@@ -1534,7 +1585,8 @@ int sbc_profile_decode(const uint8_t *in, size_t len, SBC_PROFILE *f, uint8_t *f
     const uint8_t *p = in + 2;
     int i;
     if (len < SBC_HID_PROFILE_LEN || in[0] != SBC_HID_ID_PROFILE) return 0;
-    t.show = f->show; /* comes in a report of its own */
+    t.show = f->show; /* these come in reports of their own */
+    t.aim = f->aim;
     t.attack = *p++; t.release = *p++; t.pulse = *p++; t.restart = *p++;
     t.idle_minutes = *p++; t.idle_effect = *p++; t.step_count = *p++;
     for (i = 0; i < SBC_MAX_STEPS; i++) { t.step[i].type = *p++; t.step[i].arg = *p++; t.step[i].time = *p++; }
