@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -262,7 +263,7 @@ namespace MegaJockey
             // Games
             var games = new GameSettings(); w.UseSettings(games); w.ShowLoaded(Lights.Game(), new Controls());
             Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Xbox controller"; Get<RadioButton>(w, "GamesPage").IsChecked = true;
-            games.KeepRunning = false; games.Games.Add(new Game { Program = "SpaceGame", Title = "Space Game", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Preset("Night").ToJson() }); games.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = kept05.ToJson() });
+            games.Games.Add(new Game { Program = "SpaceGame", Title = "Space Game", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Preset("Night").ToJson() }); games.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = kept05.ToJson() });
             var no = new[] { "explorer" }; var space = new[] { "explorer", "spacegame" };
             sent.Clear(); w.CheckGames(space); Check(sent.Count == 0 && games.Active == "" && Get<TextBlock>(w, "Message").Text.Contains("Save or undo"), "unsaved changes are never thrown away");
             click("Revert"); sent.Clear(); w.CheckGames(space);
@@ -273,7 +274,7 @@ namespace MegaJockey
             w.ShowStatus(new Status { State = LinkState.Missing }); w.CheckGames(space); Check(games.Active == "", "not without the controller"); w.ShowStatus(new Status { State = LinkState.Ready });
 
             // Adding a game is all there is to do: it has the Xbox controls, and comes on by itself
-            games.Games.Clear(); w.AddGame("Racer", "Racer 2"); games.KeepRunning = false; w.CloseTray(); Get<RadioButton>(w, "GamesPage").IsChecked = true;
+            games.Games.Clear(); w.AddGame("Racer", "Racer 2"); Get<RadioButton>(w, "GamesPage").IsChecked = true;
             Check((string)Get<ComboBox>(w, "GameControls").SelectedItem == "Xbox controller" && (string)Get<ComboBox>(w, "GameLights").SelectedItem == "My usual lights", "a new game gets the Xbox controls");
             w.AddGame("racer", "again"); Check(games.Games.Count == 1, "not twice");
             sent.Clear(); choose("GameControls", "Joystick with mouse"); choose("GameLights", "Night"); Check(sent.Count == 0 && Controls.FromJson(games.Games[0].Controls).Same(Controls.Preset("Joystick with mouse")), "chosen right there, without touching the controller");
@@ -292,7 +293,7 @@ namespace MegaJockey
             Get<ListBox>(w, "Games").SelectedIndex = 1; Check(Get<ComboBox>(w, "GameControls").Items.Count > 1, "a damaged one can be set again"); w.UseSettings(games);
 
             string file2 = Path.Combine(Path.GetTempPath(), "mjpanel-test-" + Guid.NewGuid().ToString("N"), "settings.json"); var disk = GameSettings.Load(file2); disk.Games.Add(games.Games[0]); disk.Active = "SpaceGame"; disk.Save(); disk.Save();
-            Check(GameSettings.Load(file2).Games[0].Controls == games.Games[0].Controls && GameSettings.Load(file2).Active == "SpaceGame", "remembered"); File.WriteAllText(file2, "{broken"); Check(GameSettings.Load(file2).Games.Count == 0, "a damaged file does no harm"); File.Delete(file2); Directory.Delete(Path.GetDirectoryName(file2));
+            Check(GameSettings.Load(file2).Games[0].Controls == games.Games[0].Controls && GameSettings.Load(file2).Active == "SpaceGame", "remembered"); File.WriteAllText(file2, File.ReadAllText(file2).Replace("{\"Games\"", "{\"KeepRunning\":true,\"ToldAboutTray\":true,\"Games\"")); Check(File.ReadAllText(file2).Contains("KeepRunning") && GameSettings.Load(file2).Games.Count == 1, "from before 0.7.2"); File.WriteAllText(file2, "{broken"); Check(GameSettings.Load(file2).Games.Count == 0, "a damaged file does no harm"); File.Delete(file2); Directory.Delete(Path.GetDirectoryName(file2));
             w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Game(), new Controls()); click("Revert"); Get<RadioButton>(w, "MegaView").IsChecked = true;
 
             // The drawings: every word stays clear of lines, boxes, other words and the edge
@@ -358,6 +359,17 @@ namespace MegaJockey
 
             if (args.Length > 0) Draw(w, args[0]); else Reveal(w);
 
+            // Only one at a time, and the newest
+            {
+                string name = "mjtest" + Guid.NewGuid().ToString("N"); var v2 = new Version(0, 7, 2, 0); int shows = 0, quits = 0;
+                var one = OnlyOne.Start(name, v2, 0); one.Listen(() => Interlocked.Increment(ref shows), () => { Interlocked.Increment(ref quits); one.Dispose(); });
+                Func<Func<bool>, bool> soon = f => { for (int i = 0; i < 100 && !f(); i++) Thread.Sleep(20); return f(); };
+                Check(OnlyOne.Start(name, v2, 3000) == null && soon(() => shows == 1) && quits == 0, "starting it twice shows the first");
+                Check(OnlyOne.Start(name, new Version(0, 7, 1, 0), 3000) == null && soon(() => shows == 2) && quits == 0, "an older one does not replace a newer");
+                var next = OnlyOne.Start(name, new Version(0, 10, 0, 0), 3000); Check(next != null && quits == 1, "a newer one takes over");
+                Check(OnlyOne.Start(name, new Version(0, 11, 0, 0), 300) == null, "but not if the first does not quit"); next.Dispose();
+                using (new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show")) Check(OnlyOne.Start(name, v2, 3000) == null, "one that does not tell its version stays");
+            }
             // Closing with changes asks first
             Get<RadioButton>(w, "LightsPage").IsChecked = true;
             Get<ComboBox>(w, "Presets").SelectedItem = "Night"; if (!Get<Button>(w, "SaveController").IsEnabled) Get<ComboBox>(w, "Presets").SelectedItem = "Flashy start";
@@ -453,7 +465,7 @@ namespace MegaJockey
             if (args2 == "bar") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Joystick with mouse"; Get<RadioButton>(w, "MegaView").IsChecked = true; foreach (ListBoxItem i in Get<ListBox>(w, "ControlList").Items) i.IsSelected = "Aiming lever left/right".Equals(i.ToolTip); w.ShowStatus(s); }
             if (args2 == "aim") { var a = Lights.Preset("Switches on Comm"); a.ShowAim(true); Get<Button>(w, "Revert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); w.ShowLoaded(a, new Controls()); Get<Expander>(w, "Fine").IsExpanded = false; s.Axes[0] = s.Raw[0] = 0xD000; w.ShowStatus(s); Reveal(w); w.Window.UpdateLayout(); Get<StackPanel>(w, "AimBox").BringIntoView(); }
             if (args2 == "edit") { var g = new GameSettings(); w.UseSettings(g); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson() }); w.EditGame(g.Games[0]); w.ShowStatus(s); }
-            if (args2 == "games") { var g = new GameSettings { Active = "Mech", KeepRunning = true }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
+            if (args2 == "games") { var g = new GameSettings { Active = "Mech" }; g.Games.Add(new Game { Program = "EliteDangerous64", Title = "Elite Dangerous", Controls = Controls.Preset("Joystick with mouse").ToJson() }); g.Games.Add(new Game { Program = "Mech", Title = "Mech", Controls = Controls.Preset("Xbox controller").ToJson(), Lights = Lights.Game().ToJson() }); w.UseSettings(g); Get<RadioButton>(w, "GamesPage").IsChecked = true; w.ShowStatus(s); }
             if (args2 == "list") { Get<RadioButton>(w, "ControlsPage").IsChecked = true; Get<RadioButton>(w, "ListView").IsChecked = true; w.ShowStatus(s); }
             var content = (FrameworkElement)w.Window.Content;
             Reveal(w);

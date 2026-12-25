@@ -508,8 +508,7 @@
           </StackPanel>
           <Separator Margin="0,18"/>
           <TextBlock Text="This program" Style="{StaticResource Head}"/>
-          <CheckBox x:Name="KeepRunning" Content="Keep running when I close the window" Margin="0,10,0,0"/>
-          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="It then sits next to the clock. It has to run to change over for games."/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="It has to run to change over for games. Minimize it and it waits next to the clock. Closing the window quits it."/>
           <CheckBox x:Name="StartWithWindows" Content="Start with Windows, next to the clock" Margin="0,12,0,0"/>
         </StackPanel>
       </ScrollViewer>

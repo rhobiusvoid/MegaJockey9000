@@ -106,8 +106,8 @@ lights, these wait: a bar at the top says so until you choose *Use them now*.
 **Games:** start your game and pick it from the list. That is all: whenever it runs, the
 controller is an Xbox controller, and afterwards your usual controls come back. Next to the
 list you can choose another preset for it, make controls of its own, or give it its own
-lights. Mega Jockey Panel has to run for this, next to the clock if you close it. It never
-throws away changes you have not saved.
+lights. Mega Jockey Panel has to run for this: minimize it and it waits next to the clock.
+Closing its window quits it. It never throws away changes you have not saved.
 
 **Test** ticks off every button, switch, lever and pedal as it works. It also measures how
 far your levers and pedals really go, sets their dead zones, and copies a problem report

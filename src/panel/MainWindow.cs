@@ -520,7 +520,7 @@ namespace MegaJockey
         {
             int answer = answers.Length - 1;
             var box = MessageWindow(text, answers, i => answer = i);
-            box.Owner = Window;
+            if (Window.IsVisible) box.Owner = Window; else box.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             box.ShowDialog();
             return answer;
         }
@@ -564,11 +564,10 @@ namespace MegaJockey
 
         void Closing(object o, CancelEventArgs e)
         {
-            if (state != LinkState.Ready || !Unsaved) { StayBehind(e); return; }
-            int answer = Ask("Save your changes? Otherwise lights and calibration last until the controller is unplugged, and controls are not changed.", "Save", "Don't save", "Cancel");
+            int answer = state != LinkState.Ready || !Unsaved ? 1 : Ask("Save your changes? Otherwise lights and calibration last until the controller is unplugged, and controls are not changed.", "Save", "Don't save", "Cancel");
             if (answer == 0) Save();
             e.Cancel = answer == 2;
-            if (answer != 2) StayBehind(e);
+            if (answer != 2 && showPlaying) StopShow();
         }
 
         /// <summary>Asks the service that comes with the driver; without it, asks for administrator rights.</summary>
@@ -703,18 +702,15 @@ namespace MegaJockey
         [STAThread]
         static void Main(string[] args)
         {
-            // A second copy only brings the first one to the front.
-            bool first;
-            using (var wake = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "MegaJockeyPanel.Show", out first))
+            using (var one = OnlyOne.Start("MegaJockeyPanel", typeof(MainWindow).Assembly.GetName().Version, 120000))
             {
-                if (!first) { wake.Set(); return; }
+                if (one == null) return;
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var main = new MainWindow();
                 main.Window.Width = Math.Min(1480, SystemParameters.WorkArea.Width * 0.95);
                 main.Window.Height = Math.Min(900, SystemParameters.WorkArea.Height * 0.95);
                 main.Window.WindowStartupLocation = WindowStartupLocation.CenterScreen; // or it may start with Save off the screen
                 main.Window.Closed += (o, e) => app.Shutdown();
-                System.Threading.ThreadPool.RegisterWaitForSingleObject(wake, (o, late) => main.Window.Dispatcher.BeginInvoke(new Action(main.Reopen)), null, -1, false);
                 using (var link = new Link())
                 {
                     Func<Action, object> ui = a => main.Window.Dispatcher.BeginInvoke(a);
@@ -725,7 +721,8 @@ namespace MegaJockey
                     main.Send += link.Send;
                     main.StartGames(GameSettings.File);
                     link.Start();
-                    if (!args.Contains("--tray")) main.Window.Show();
+                    one.Listen(() => ui(main.Reopen), () => ui(main.Quit));
+                    if (args.Contains("--tray")) main.ShowTray(); else main.Window.Show();
                     app.Run();
                     main.CloseTray();
                 }

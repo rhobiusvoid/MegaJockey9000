@@ -7,6 +7,7 @@ using System.Linq;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
@@ -25,7 +26,7 @@ namespace MegaJockey
     class GameSettings
     {
         public List<Game> Games = new List<Game>();
-        public bool KeepRunning, ToldAboutTray;
+        public bool ToldAboutMinimize;
         /// <summary>The game whose controls are in use, and what to go back to after it.</summary>
         public string Active = "", UsualControls = "", UsualLights = "";
 
@@ -66,7 +67,7 @@ namespace MegaJockey
         DispatcherTimer watch;
         Forms.NotifyIcon tray;
         Forms.ToolStripItem trayMode;
-        bool quitting;
+        WindowState openAs = WindowState.Normal;
         string waitingFor = "";
         /// <summary>Not on the screen, so there is no need to draw every change.</summary>
         public volatile bool Hidden = true;
@@ -118,16 +119,9 @@ namespace MegaJockey
                 settings.Save();
                 Refresh();
             };
-            Edit<CheckBox>("KeepRunning", c => c.Click += (o, e) =>
-            {
-                settings.KeepRunning = c.IsChecked == true;
-                if (!settings.KeepRunning) StartsWithWindows = false;
-                settings.Save(); ShowTray(); Refresh();
-            });
             Edit<CheckBox>("StartWithWindows", c => c.Click += (o, e) =>
             {
                 StartsWithWindows = c.IsChecked == true;
-                if (StartsWithWindows) { settings.KeepRunning = true; settings.Save(); ShowTray(); }
                 Refresh();
             });
         }
@@ -212,7 +206,6 @@ namespace MegaJockey
             {
                 settings.Games.Add(new Game { Program = program, Title = title, Controls = Controls.Preset("Xbox controller").ToJson() });
                 at = settings.Games.Count - 1;
-                if (at == 0) { settings.KeepRunning = true; ShowTray(); } // or nothing would ever change over
                 settings.Save();
             }
             Refresh();
@@ -241,7 +234,6 @@ namespace MegaJockey
             Get<TextBlock>("GameTitle").Text = now == null ? "No game selected" : now.Title;
             Get<TextBlock>("GameNote").Text = now == null ? "" : now.Program == settings.Active ? "In use now. What you change on the other pages belongs to this game until you quit it. If the game does not notice the controller, start it again." : "Comes on by itself when " + now.Program + ".exe runs.";
             Show(Get<StackPanel>("GameBox"), now != null);
-            Get<CheckBox>("KeepRunning").IsChecked = settings.KeepRunning;
             Get<CheckBox>("StartWithWindows").IsChecked = StartsWithWindows;
             if (now == null) return;
             Remember(now);
@@ -261,8 +253,8 @@ namespace MegaJockey
         public void StartGames(string file)
         {
             settings = GameSettings.Load(file);
-            ShowTray();
-            Window.IsVisibleChanged += (o, e) => Hidden = !Window.IsVisible;
+            Window.IsVisibleChanged += (o, e) => { Hidden = !Window.IsVisible; if (!Hidden && tray != null) tray.Visible = false; };
+            Window.StateChanged += (o, e) => { if (Window.WindowState == WindowState.Minimized) PutAway(); else openAs = Window.WindowState; };
             watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             watch.Tick += (o, e) =>
             {
@@ -287,7 +279,12 @@ namespace MegaJockey
             if (Unsaved)
             {
                 // Never throw away what somebody is working on.
-                if (waitingFor != name) Get<TextBlock>("Message").Text = "Save or undo your changes to change over" + (want == null ? " to your usual controls." : " to the controls for " + want.Title + ".");
+                if (waitingFor != name)
+                {
+                    string text = "Save or undo your changes to change over" + (want == null ? " to your usual controls." : " to the controls for " + want.Title + ".");
+                    Get<TextBlock>("Message").Text = text;
+                    if (tray != null && tray.Visible) tray.ShowBalloonTip(5000, "Mega Jockey Panel", text, Forms.ToolTipIcon.None);
+                }
                 waitingFor = name;
                 return;
             }
@@ -346,17 +343,19 @@ namespace MegaJockey
             }
         }
 
-        void ShowTray()
+        /// <summary>The icon is there only while the window is not: neither of them means that
+        /// the program does not run.</summary>
+        public void ShowTray()
         {
-            if (!settings.KeepRunning) { CloseTray(); return; }
-            if (tray != null) return;
+            if (tray != null) { tray.Visible = true; return; }
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Open Mega Jockey Panel", null, (o, e) => Reopen());
             trayMode = menu.Items.Add("", null, (o, e) => SwitchMode(state == LinkState.RawMode));
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Quit", null, (o, e) => { quitting = true; if (Window.IsVisible) Window.Close(); else { CloseTray(); Application.Current.Shutdown(); } quitting = false; });
+            menu.Items.Add("Quit", null, (o, e) => Quit());
             using (var icon = typeof(MainWindow).Assembly.GetManifestResourceStream("app.ico")) tray = new Forms.NotifyIcon { Icon = new System.Drawing.Icon(icon), ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (o, e) => { if (e.Button == Forms.MouseButtons.Left) Reopen(); };
+            tray.BalloonTipClicked += (o, e) => Reopen();
             TellTray();
         }
 
@@ -378,22 +377,30 @@ namespace MegaJockey
         public void Reopen()
         {
             Window.Show();
-            if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
+            if (Window.WindowState == WindowState.Minimized) Window.WindowState = openAs;
             Window.Activate();
         }
 
-        /// <summary>Closing the window only puts it away, if that is what the user wants.</summary>
-        void StayBehind(CancelEventArgs e)
+        /// <summary>Minimizing puts the window away, next to the clock. Closing it quits.</summary>
+        void PutAway()
         {
-            if (showPlaying) StopShow();
-            if (!settings.KeepRunning || quitting || tray == null) return;
-            e.Cancel = true;
-            if (Unsaved) Undo(); // "Don't save": there is no unplugging to wait for
+            if (ComponentDispatcher.IsThreadModal) return; // a question is open: it stays on the taskbar
+            if (showPlaying) { StopShow(); Refresh(); }
+            ShowTray();
+            TellTray();
             Window.Hide();
-            if (settings.ToldAboutTray) return;
-            settings.ToldAboutTray = true;
+            if (settings.ToldAboutMinimize) return;
+            settings.ToldAboutMinimize = true;
             settings.Save();
-            tray.ShowBalloonTip(5000, "Mega Jockey Panel is still running", "It changes the controls over for your games. Click here to open it; right-click to quit.", Forms.ToolTipIcon.None);
+            tray.ShowBalloonTip(5000, "Mega Jockey Panel is here now", "Click its icon to open it again. To quit it, close its window, or right-click the icon.", Forms.ToolTipIcon.None);
+        }
+
+        /// <summary>From the icon's menu, or for a newer version that is about to start.</summary>
+        public void Quit()
+        {
+            if (ComponentDispatcher.IsThreadModal) { Reopen(); return; } // something is being asked already
+            if (Unsaved && state == LinkState.Ready) Reopen(); // it will ask about that
+            if (Window.IsVisible) Window.Close(); else Application.Current.Shutdown();
         }
     }
 }

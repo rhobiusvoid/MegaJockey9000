@@ -10,8 +10,15 @@ $subject = 'CN=Mega Jockey 9000 local driver signing'
 
 # Checked first: a program in use cannot be removed, and would leave this half done.
 $own = (Get-CimInstance Win32_Service -Filter "Name='MegaJockeySwitch'").ProcessId
-if (Get-Process MegaJockeyPanel, mjctl -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dest\*" -and $_.Id -ne $own }) {
-    throw 'Quit Mega Jockey Panel first (right-click its icon next to the clock and choose Quit), and any mjctl window. Then try again.'
+function Get-InUse { Get-Process MegaJockeyPanel, mjctl -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dest\*" -and $_.Id -ne $own } }
+if (Get-InUse | Where-Object Name -eq 'MegaJockeyPanel') {
+    # It quits by itself when asked, or asks about unsaved changes first.
+    Write-Host 'Closing Mega Jockey Panel. If it asks about your changes, answer it.'
+    try { $quit = [Threading.EventWaitHandle]::OpenExisting('MegaJockeyPanel.Quit'); [void]$quit.Set(); $quit.Dispose() } catch { }
+    for ($i = 0; $i -lt 240 -and (Get-InUse | Where-Object Name -eq 'MegaJockeyPanel'); $i++) { Start-Sleep -Milliseconds 250 }
+}
+if (Get-InUse) {
+    throw 'Close Mega Jockey Panel first (if it is next to the clock, right-click its icon and choose Quit), and any mjctl window. Then try again.'
 }
 if (Get-Service MegaJockeySwitch -ErrorAction SilentlyContinue) {
     Stop-Service MegaJockeySwitch

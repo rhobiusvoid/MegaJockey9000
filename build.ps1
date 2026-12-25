@@ -2,7 +2,7 @@
   Builds and tests everything into .\package. Needs only the MSVC x64 compiler
   (VS 2022 Build Tools); the Windows SDK and WDK come from NuGet into .\.tools.
 #>
-param([string]$Version = '0.7.1')
+param([string]$Version = '0.7.2')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $tools = Join-Path $root '.tools'
@@ -67,11 +67,12 @@ $net = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc = '/nologo', '/optimize+', '/warnaserror+', '/platform:x64', "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll',
     '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll', '/r:System.Management.dll', '/r:System.ServiceProcess.dll', '/r:System.Printing.dll', '/r:ReachFramework.dll', '/r:UIAutomationTypes.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
     "/res:$root\src\panel\MainWindow.xaml,MainWindow.xaml", "/res:$root\src\panel\app.ico,app.ico"
-$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage' | ForEach-Object { "$root\src\panel\$_.cs" }
+$panel = 'Lights', 'Controls', 'Link', 'MainWindow', 'ControlsPage', 'Pictures', 'Calibration', 'TestPage', 'Report', 'Extras', 'ShowPage', 'GamesPage', 'OnlyOne' | ForEach-Object { "$root\src\panel\$_.cs" }
 Invoke-Tool "$net\csc.exe" ($csc + '/target:exe', "/out:$obj\test_panel.exe", '/main:MegaJockey.PanelTests' + $panel + "$root\tests\PanelTests.cs")
 Invoke-Tool "$obj\test_panel.exe" @()
+"[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyTitle(`"Mega Jockey Panel`")]" | Out-File -Encoding utf8 "$obj\version.cs"
 Invoke-Tool "$net\csc.exe" ($csc + '/target:winexe', "/win32icon:$root\src\panel\app.ico", "/win32manifest:$root\src\panel\app.manifest",
-    "/out:$pkg\MegaJockeyPanel.exe" + $panel)
+    "/out:$pkg\MegaJockeyPanel.exe" + $panel + "$obj\version.cs")
 
 # --- Package ----------------------------------------------------------------
 # Native outranks raw when Windows picks a driver itself, so it is dated later.
