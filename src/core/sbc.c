@@ -89,16 +89,25 @@ uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c)
     return (uint16_t)(0x8000u + (v - hi) * 0x7FFFu / (c->max - hi));
 }
 
-void sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT])
+/* An axis of the aiming lever with another dead zone, -32768..32767. */
+static int aim_axis(uint16_t v, SBC_AXIS_CAL c, int dead)
 {
-    int x = sbc_cal_apply(s->axis[SBC_AXIS_AIM_X], &cal[SBC_AXIS_AIM_X]) - 0x8000;
-    int y = sbc_cal_apply(s->axis[SBC_AXIS_AIM_Y], &cal[SBC_AXIS_AIM_Y]) - 0x8000;
+    int room = c.center - c.min < c.max - c.center ? c.center - c.min : c.max - c.center, d = dead * 32768 / 100;
+    c.deadzone = (uint16_t)(d < room * 3 / 4 ? d : room * 3 / 4);
+    return sbc_cal_apply(v, &c) - 0x8000;
+}
+
+void sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT], int dead, int was)
+{
+    int x = aim_axis(s->axis[SBC_AXIS_AIM_X], cal[SBC_AXIS_AIM_X], dead);
+    int y = aim_axis(s->axis[SBC_AXIS_AIM_Y], cal[SBC_AXIS_AIM_Y], dead);
     int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, col = 1, row = 1;
     int far = (ax > ay ? ax : ay) * 2;
     s->lean = 0;
     s->aim = SBC_AIM_REST + 1;
-    /* A little past the dead zone, or noise at its edge would flicker. */
-    if (far < 0x0800) return;
+    /* It takes a little more to leave rest than to come back to it, or a lever
+     * standing right at the edge would have the lamps go back and forth. */
+    if (far < (was == 0 || was == SBC_AIM_REST + 1 ? 0x0C00 : 0x0400)) return;
     far += far / 32; /* the last bit counts as all the way */
     s->lean = (uint16_t)(far > 0xFFFF ? 0xFFFF : far);
     /* Eight equal slices; 2/5 is close to the tangent of 22.5 degrees. */
@@ -220,6 +229,7 @@ static void aim_light_defaults(SBC_AIM_LIGHT *a)
     a->start = 2;  /* the dimmest that does not flicker                       */
     a->bend  = 50; /* lamps look much brighter than their number at the low end */
     a->rest  = 3;
+    a->dead  = 15; /* more than games need: a lamp that comes on is a statement  */
 }
 
 void sbc_settings_defaults(SBC_SETTINGS *s)
@@ -238,7 +248,7 @@ int sbc_settings_valid(const SBC_SETTINGS *s)
 {
     return s->mode <= SBC_LIGHTS_GAME && s->startup <= 1 && s->nocombo <= 1 && s->pressed <= SBC_LAMP_MAX &&
            s->idle <= SBC_LAMP_MAX && s->gear <= SBC_LAMP_MAX &&
-           s->aim.start >= 1 && s->aim.start <= SBC_LAMP_MAX && s->aim.bend >= -100 && s->aim.bend <= 100 && (s->aim.rest <= 60 || s->aim.rest == SBC_AIM_STAYS) &&
+           s->aim.start >= 1 && s->aim.start <= SBC_LAMP_MAX && s->aim.bend >= -100 && s->aim.bend <= 100 && (s->aim.rest <= 60 || s->aim.rest == SBC_AIM_STAYS) && s->aim.dead <= 50 &&
            !(s->combo & ~SBC_COMBO_ALLOWED) && s->combo & (s->combo - 1); /* two or more */
 }
 
@@ -1538,7 +1548,7 @@ void sbc_settings_encode(uint8_t out[SBC_HID_SETTINGS_LEN], const SBC_SETTINGS *
     out[6] = s->startup;
     out[7] = s->nocombo;
     for (i = 0; i < 5; i++) out[8 + i] = (uint8_t)(s->combo >> 8 * i);
-    out[13] = s->aim.start; out[14] = (uint8_t)s->aim.bend; out[15] = s->aim.rest;
+    out[13] = s->aim.start; out[14] = (uint8_t)s->aim.bend; out[15] = s->aim.rest; out[16] = (uint8_t)(s->aim.dead + 1);
 }
 
 int sbc_settings_decode(const uint8_t *in, size_t len, SBC_SETTINGS *s, uint8_t *flags)
@@ -1550,8 +1560,9 @@ int sbc_settings_decode(const uint8_t *in, size_t len, SBC_SETTINGS *s, uint8_t 
     t.mode = in[2]; t.pressed = in[3]; t.idle = in[4]; t.gear = in[5]; t.startup = in[6]; t.nocombo = in[7];
     for (i = 8; i < 13 && i < len; i++) t.combo |= (uint64_t)in[i] << 8 * (i - 8);
     if (!t.combo) t.combo = SBC_COMBO;
-    if (len < SBC_HID_SETTINGS_LEN || !in[13]) aim_light_defaults(&t.aim); /* from before 0.7 */
-    else { t.aim.start = in[13]; t.aim.bend = (int8_t)in[14]; t.aim.rest = in[15]; }
+    aim_light_defaults(&t.aim);
+    if (len > 16 && in[16]) t.aim.dead = (uint8_t)(in[16] - 1);
+    if (len > 15 && in[13]) { /* not from before 0.7 */ t.aim.start = in[13]; t.aim.bend = (int8_t)in[14]; t.aim.rest = in[15]; }
     if (!sbc_settings_valid(&t)) return 0;
     *s = t;
     *flags = in[1];

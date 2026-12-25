@@ -358,7 +358,7 @@ static void test_links(void)
 
     /* Which way the aiming lever points: nine places, and the dead zone is the middle. */
     { SBC_AXIS_CAL cal[SBC_AXIS_COUNT]; static const struct { int x, y, at; } to[] = { { 0, 0, 4 }, { 0x5FF, -0x5FF, 4 }, { -0x7000, -0x7000, 0 }, { 0, -0x7000, 1 }, { 0x7000, -0x7000, 2 },
-          { -0x7000, 0, 3 }, { 0x7000, 0, 5 }, { -0x7000, 0x7000, 6 }, { 0, 0x7000, 7 }, { 0x7000, 0x7000, 8 }, { 0x7000, 0x1800, 5 }, { -0x1800, 0x7000, 7 }, { 0x7000, 0x4800, 8 }, { 0xC00, 0, 5 } };
+          { -0x7000, 0, 3 }, { 0x7000, 0, 5 }, { -0x7000, 0x7000, 6 }, { 0, 0x7000, 7 }, { 0x7000, 0x7000, 8 }, { 0x7000, 0x1800, 5 }, { -0x1800, 0x7000, 7 }, { 0x7000, 0x4800, 8 }, { 0xE00, 0, 5 } };
       static const int grid[9] = { SBC_BTN_F1, SBC_BTN_TANK_DETACH, SBC_BTN_FSS, SBC_BTN_F2, SBC_BTN_OVERRIDE, SBC_BTN_MANIPULATOR, SBC_BTN_F3, SBC_BTN_NIGHT_SCOPE, SBC_BTN_LINE_COLOR };
       int k, m;
       sbc_cal_defaults(cal); sbc_profile_defaults(&f); sbc_parse(REST, 26, &s); CHECK(s.aim == 0);
@@ -368,7 +368,7 @@ static void test_links(void)
       for (m = 0; m < 3; m++) /* round and round: Override and the like must not toggle */
       for (k = 0; k < (int)(sizeof to / sizeof *to); k++) {
           s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + to[k].x); s.axis[SBC_AXIS_AIM_Y] = (uint16_t)(0x8000 + to[k].y);
-          sbc_aim(&s, cal); CHECK(s.aim == to[k].at + 1 && (s.lean > 0) == (to[k].at != SBC_AIM_REST));
+          sbc_aim(&s, cal, 5, 0); CHECK(s.aim == to[k].at + 1 && (s.lean > 0) == (to[k].at != SBC_AIM_REST));
           for (i = 0; i < 1100; i++) sbc_panel_feed(&p, &f, &s); /* long enough for the one in the middle to go out */
           for (i = 0; i < 9; i++) CHECK((p.lamp[grid[i] + 1 - SBC_LAMP_FIRST].level > 0) == (i == to[k].at && i != SBC_AIM_REST));
           CHECK(!p.on);
@@ -384,11 +384,11 @@ static void test_links(void)
       { SBC_SETTINGS set; int last = 0, want, seen = 0, top, bends[] = { 50, 0, -100, 100 }, b;
         #define OUT(btn) ((o[((btn) + 1) / 2 + 0] >> (4 * (((btn) + 1) % 2))) & 15)
         sbc_profile_defaults(&f); sbc_settings_defaults(&set); for (k = 0; k < 9; k++) f.light[grid[k] - 3].follows = (uint8_t)(SBC_CTL_AIM + k + 1);
-        CHECK(f.aim.start == 2 && f.aim.bend == 50 && f.aim.rest == 3 && set.aim.start == 2 && set.aim.rest == 3);
+        CHECK(f.aim.start == 2 && f.aim.bend == 50 && f.aim.rest == 3 && f.aim.dead == 15 && set.aim.dead == 15 && set.aim.start == 2 && set.aim.rest == 3);
         for (b = 0; b < 4; b++) for (top = 15; top >= 3; top -= 6) {
           f.aim.bend = (int8_t)bends[b]; set.aim = f.aim; set.pressed = (uint8_t)top; sbc_panel_init(&p, 0); last = 0; seen = 0;
           for (k = 0x700; k <= 0x7F80; k += 0x40) {
-              s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + k); s.axis[SBC_AXIS_AIM_Y] = 0x8000; sbc_aim(&s, cal);
+              s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + k); s.axis[SBC_AXIS_AIM_Y] = 0x8000; sbc_aim(&s, cal, 5, 0);
               for (i = 0; i < 40; i++) sbc_panel_feed(&p, &f, &s);
               sbc_out_auto(o, &s, &p, &f, &set); want = OUT(SBC_BTN_MANIPULATOR);
               if (s.aim == 6) { CHECK(want >= 2 && want >= last && want <= top); if (!last) CHECK(want == 2 || bends[b] == -100); seen |= 1 << want; last = want; }
@@ -396,17 +396,25 @@ static void test_links(void)
           CHECK(last == top); if (top == 15 && b < 2) CHECK(seen == 0xFFFC); /* every level on the way */
         }
         /* Half way out it is still modest, unless the curve says otherwise. */
-        s.axis[SBC_AXIS_AIM_X] = 0x8000 + 0x600 + 0x3D00; sbc_aim(&s, cal); set.pressed = 15;
+        s.axis[SBC_AXIS_AIM_X] = 0x8000 + 0x600 + 0x3D00; sbc_aim(&s, cal, 5, 0); set.pressed = 15;
         for (b = 0; b < 4; b++) { static const int lo[] = { 5, 8, 11, 3 }, hi[] = { 7, 9, 14, 4 }; f.aim.bend = (int8_t)bends[b]; sbc_panel_init(&p, 0); for (i = 0; i < 600; i++) sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &set); want = OUT(SBC_BTN_MANIPULATOR); if (want < lo[b] || want > hi[b]) printf("bend %d gives %d\n", bends[b], want); CHECK(want >= lo[b] && want <= hi[b]); }
         /* Held still, its noise changes nothing. */
-        f.aim.bend = 0; sbc_panel_init(&p, 0); for (k = 0; k < 40; k++) { int lvl = -1; for (i = 0; i < 700; i++) { s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x9000 + k * 0x111 + (i * 7 % 5 - 2) * 0x40); sbc_aim(&s, cal); sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &set); if (i == 300) lvl = OUT(SBC_BTN_MANIPULATOR); if (i > 300 && OUT(SBC_BTN_MANIPULATOR) != lvl) { CHECK(!"steady"); break; } } }
+        f.aim.bend = 0; sbc_panel_init(&p, 0); for (k = 0; k < 40; k++) { int lvl = -1; for (i = 0; i < 700; i++) { s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x9000 + k * 0x111 + (i * 7 % 5 - 2) * 0x40); sbc_aim(&s, cal, 5, 0); sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &set); if (i == 300) lvl = OUT(SBC_BTN_MANIPULATOR); if (i > 300 && OUT(SBC_BTN_MANIPULATOR) != lvl) { CHECK(!"steady"); break; } } }
         /* The middle comes on for three seconds, goes out, and does so again after the next move. */
         sbc_panel_init(&p, 0); for (top = 0; top < 2; top++) {
-          s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal); for (i = 0; i < 250 * 2; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
+          s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal, 5, 0); for (i = 0; i < 250 * 2; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
           for (i = 0; i < 250 * 2; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0 && !p.on);
-          s.axis[SBC_AXIS_AIM_X] = 0xC000; sbc_aim(&s, cal); for (i = 0; i < 100; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0 && LEVEL(MANIPULATOR) > 2); }
-        s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal); f.aim.rest = SBC_AIM_STAYS; for (i = 0; i < 250 * 90; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
-        f.aim.rest = 0; for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0); }
+          s.axis[SBC_AXIS_AIM_X] = 0xC000; sbc_aim(&s, cal, 5, 0); for (i = 0; i < 100; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0 && LEVEL(MANIPULATOR) > 2); }
+        s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal, 5, 0); f.aim.rest = SBC_AIM_STAYS; for (i = 0; i < 250 * 90; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 15);
+        /* A dead zone of its own, whatever games have, up to where there is no room left. */
+        for (b = 0; b <= 50; b += 10) for (top = 0; top <= 0x2000; top += 0x2000) { int out = 0; cal[SBC_AXIS_AIM_X].deadzone = (uint16_t)top;
+          for (k = 0; k < 0x7F00 && !out; k += 0x20) { s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 - k); sbc_aim(&s, cal, b, SBC_AIM_REST + 1); if (s.aim != SBC_AIM_REST + 1) out = k * 100 / 32768; }
+          if (out < b || out > b + 6) printf("dead zone %d begins at %d\n", b, out); CHECK(out >= b && out <= b + 6 && s.aim == 4); }
+        { SBC_AXIS_CAL odd[SBC_AXIS_COUNT]; sbc_cal_defaults(odd); odd[0].center = 0xE000; s.axis[SBC_AXIS_AIM_X] = 0xFFC0; sbc_aim(&s, odd, 50, 0); CHECK(s.aim == 6 && s.lean == 0xFFFF); s.axis[SBC_AXIS_AIM_X] = 0xE000; sbc_aim(&s, odd, 50, 0); CHECK(s.aim == 5); }
+        sbc_cal_defaults(cal);
+        /* Standing right at its edge, with noise, it makes up its mind once. */
+        for (k = 0; k < 0x1400; k += 0x20) { int was = SBC_AIM_REST + 1, turns = 0; for (i = 0; i < 60; i++) { s.axis[SBC_AXIS_AIM_X] = (uint16_t)(0x8000 + 0x1000 + k + (i * 7 % 5 - 2) * 0x40); sbc_aim(&s, cal, 15, was); turns += s.aim != was; was = s.aim; } CHECK(turns <= 1); }
+        f.aim.rest = 0; s.axis[SBC_AXIS_AIM_X] = 0x8000; sbc_aim(&s, cal, 15, 0); for (i = 0; i < 300; i++) sbc_panel_feed(&p, &f, &s); CHECK(LEVEL(OVERRIDE) == 0); }
       sbc_parse(REST, 26, &s); }
 
     /* The new behaviours. */
@@ -746,7 +754,8 @@ static void test_features(void)
         s.combo = own; sbc_settings_encode(a, &s, 0); CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.combo == own);
         CHECK(sbc_settings_decode(a, 8, &t, &f) && t.combo == four); /* as saved before there was a choice */
         CHECK(sbc_settings_decode(a, 13, &t, &f) && t.combo == own && t.aim.start == 2 && t.aim.bend == 50 && t.aim.rest == 3); /* by 0.6 */
-        a[13] = 0; a[14] = a[15] = 0; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.start == 2 && t.aim.rest == 3); /* a program that knows nothing of it */
+        CHECK(sbc_settings_decode(a, 16, &t, &f) && t.aim.dead == 15); a[16] = 31; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.dead == 30); a[16] = 52; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[16] = 1; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.dead == 0); a[16] = 0;
+        a[13] = 0; a[14] = a[15] = 0; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.start == 2 && t.aim.rest == 3 && t.aim.dead == 15); /* a program that knows nothing of it */
         a[13] = 7; a[14] = (uint8_t)-30; a[15] = 0; CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.aim.start == 7 && t.aim.bend == -30 && t.aim.rest == 0);
         a[13] = 16; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[13] = 7; a[14] = 101; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[14] = 0; a[15] = 61; CHECK(!sbc_settings_decode(a, sizeof a, &t, &f)); a[15] = 255; CHECK(sbc_settings_decode(a, sizeof a, &t, &f));
         memset(a + 8, 0, 5); CHECK(sbc_settings_decode(a, sizeof a, &t, &f) && t.combo == four);

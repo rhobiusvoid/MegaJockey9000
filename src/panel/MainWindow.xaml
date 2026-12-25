@@ -418,7 +418,7 @@
             <Separator Margin="0,18"/>
             <DockPanel><TextBlock x:Name="AxisDeadText" DockPanel.Dock="Right" VerticalAlignment="Center"/><TextBlock Text="Dead zone" Style="{StaticResource Head}"/></DockPanel>
             <Slider x:Name="AxisDead" Maximum="25" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,8,0,0" AutomationProperties.Name="Dead zone of this lever or pedal"/>
-            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Movement this close to rest is ignored. Raise it if a light touch already counts. Works at once."/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Movement this close to rest is ignored. Raise it if a light touch already counts. Works at once. Lights that show the aiming lever have their own, on the Lights page."/>
           </StackPanel>
           <StackPanel x:Name="CurveBox">
             <Separator Margin="0,18"/>
@@ -594,6 +594,9 @@
           <StackPanel x:Name="AimBox">
             <Border Background="#01060E" CornerRadius="4" Margin="0,10,0,0" HorizontalAlignment="Left"><Canvas x:Name="AimGraph" Width="288" Height="100" ClipToBounds="True"/></Border>
             <TextBlock Text="Right is further out, up is brighter." Style="{StaticResource Note}" Margin="0,6,0,0"/>
+            <DockPanel Margin="0,10,0,0"><TextBlock x:Name="AimDeadText" DockPanel.Dock="Right"/><TextBlock Text="Dead zone of these lights"/></DockPanel>
+            <Slider x:Name="AimDead" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Margin="0,4,0,0" AutomationProperties.Name="Dead zone of these lights"/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="Only for the lights. The one games feel is on the Controls page."/>
             <DockPanel Margin="0,10,0,0"><TextBlock x:Name="AimStartText" DockPanel.Dock="Right"/><TextBlock Text="Starts at brightness"/></DockPanel>
             <Slider x:Name="AimStart" Minimum="2" Maximum="15" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3" Margin="0,4,0,0" AutomationProperties.Name="Brightness of the slightest tilt"/>
             <DockPanel Margin="0,10,0,0"><TextBlock x:Name="AimBendText" DockPanel.Dock="Right"/><TextBlock Text="Near rest"/></DockPanel>

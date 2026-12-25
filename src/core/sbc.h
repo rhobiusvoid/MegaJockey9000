@@ -101,9 +101,9 @@ typedef struct {
 void     sbc_cal_defaults(SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
 int      sbc_cal_valid(const SBC_AXIS_CAL *c);
 uint16_t sbc_cal_apply(uint16_t v, const SBC_AXIS_CAL *c);
-/* Fills in which of nine ways the aiming lever points, SBC_AIM_REST within its
- * dead zone, and how far. */
-void     sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT]);
+/* Fills in which of nine ways the aiming lever points, SBC_AIM_REST within a dead
+ * zone of its own (percent), and how far. was: what it filled in last, or 0. */
+void     sbc_aim(SBC_STATE *s, const SBC_AXIS_CAL cal[SBC_AXIS_COUNT], int dead, int was);
 
 /* How a control answers, applied after calibration. curve bends it: positive is
  * finer near rest, negative quicker. start is where it jumps to as soon as it
@@ -149,6 +149,7 @@ typedef struct {
     uint8_t start;   /* 1..15, as soon as it leaves rest. At 1 lamps flicker */
     int8_t  bend;    /* -100..100, as SBC_CURVE.curve                        */
     uint8_t rest;    /* seconds the one for rest is lit, 0..60 or SBC_AIM_STAYS */
+    uint8_t dead;    /* dead zone of these lamps alone, 0..50 percent        */
 } SBC_AIM_LIGHT;
 
 typedef struct {
@@ -338,9 +339,10 @@ void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_U
 
 /* Report 3, feature: [1] flags, [2] mode, [3] pressed, [4] idle, [5] gear,
  * [6] startup, [7] nocombo, [8..12] the combo's buttons, bit n = button n, or
- * all 0 for the usual four; [13..15] SBC_AIM_LIGHT, start 0 for the usual   */
+ * all 0 for the usual four; [13..15] SBC_AIM_LIGHT, start 0 for the usual;
+ * [16] its dead zone + 1, 0 for the usual                                   */
 #define SBC_HID_ID_SETTINGS    3
-#define SBC_HID_SETTINGS_LEN   16
+#define SBC_HID_SETTINGS_LEN   17
 
 /* Report 4, feature: [1] flags, then 8 x {min, center, max, deadzone} u16le */
 #define SBC_HID_ID_CAL         4

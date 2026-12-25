@@ -2,7 +2,7 @@
   Builds and tests everything into .\package. Needs only the MSVC x64 compiler
   (VS 2022 Build Tools); the Windows SDK and WDK come from NuGet into .\.tools.
 #>
-param([string]$Version = '0.7.0')
+param([string]$Version = '0.7.1')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $tools = Join-Path $root '.tools'

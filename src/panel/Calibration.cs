@@ -65,6 +65,20 @@ namespace MegaJockey
             return (int)(0x8000 + (v - c.Center - c.Dead) * 32767L / (c.Max - c.Center - c.Dead));
         }
 
+        /// <summary>How far the aiming lever leans, 0..1, with a dead zone of its own; as sbc_aim() in the driver does it.</summary>
+        public double Lean(int[] raw, int dead)
+        {
+            var c = Clone();
+            double far = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                var a = c.Axes[i];
+                c.Axes[i].Dead = Math.Min(dead * 32768 / 100, Math.Min(a.Center - a.Min, a.Max - a.Center) * 3 / 4);
+                far = Math.Max(far, Math.Abs(c.Apply(i, raw[i]) - 0x8000) / 32767.0);
+            }
+            return far < 0.03 ? 0 : Math.Min(1, far * 33 / 32);
+        }
+
         /// <summary>Dead zones are shown as a share of the way from rest to the end.</summary>
         static double Span(int axis) { return Pedal(axis) ? 65536 : 32768; }
         public int DeadPercent(int axis) { return (int)Math.Round(Axes[axis].Dead * 100 / Span(axis)); }

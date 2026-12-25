@@ -76,8 +76,8 @@ In the Start menu.
 
 - Choose what each button's light does, and how bright it is
 - One tick each: the toggle switches light Comm 1-5, and the nine buttons from F1 to Line
-  Color Change light up the way the aiming lever points, brighter the further it leans. Any
-  other control can work a light too
+  Color Change light up the way the aiming lever points, brighter the further it leans,
+  with a dead zone of their own. Any other control can work a light too
 - Build your own start-up: wait for a button, pause, sweep, everything on, flash, or the
   light show from Line of Contact's title screen, a radar sweep, an alarm or your own
 - Set how fast lights rise, fade and pulse, and what happens when nobody plays

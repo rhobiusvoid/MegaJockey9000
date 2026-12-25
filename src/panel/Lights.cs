@@ -71,7 +71,7 @@ namespace MegaJockey
         {
             Combo = o.Combo; ComboButtons = o.ComboButtons;
             if (Frames.Count == 0) Frames = o.Frames.Select(f => f.Clone()).ToList();
-            if (!FollowsAim) { AimStart = o.AimStart; AimBend = o.AimBend; AimRest = o.AimRest; } // no use to it, so it keeps yours for later
+            if (!FollowsAim) { AimStart = o.AimStart; AimBend = o.AimBend; AimRest = o.AimRest; AimDead = o.AimDead; } // no use to it, so it keeps yours for later
             return this;
         }
         public int Attack = 64, Release = 16, Pulse = 32;
@@ -142,7 +142,7 @@ namespace MegaJockey
         public static readonly string[] AimButtons = { "F1", "Tank Detach", "Forecast Shooting System", "F2", "Override", "Manipulator", "F3", "Night Scope", "Line Color Change" };
         /// <summary>They grow brighter the further it leans: from AimStart, bent like a Curve. The one
         /// for rest goes out after AimRest seconds, or not at all.</summary>
-        public int AimStart = 2, AimBend = 50, AimRest = 3;
+        public int AimStart = 2, AimBend = 50, AimRest = 3, AimDead = 15;
         public const int AimStays = 255;
         /// <summary>From how far it leans, 0..1, to a brightness; as aim_frame() in the driver does it.</summary>
         public double AimLevel(double x) { return x <= 0 ? 0 : AimStart + (15 - AimStart) * new Curve { Bend = AimBend }.At(Math.Min(1, x)); }
@@ -180,7 +180,7 @@ namespace MegaJockey
         {
             return new byte[] { 3, flags, (byte)Mode, (byte)Pressed, (byte)IdleLevel, (byte)Gear, (byte)(Startup ? 1 : 0), (byte)(Combo ? 0 : 1),
                 (byte)ComboButtons, (byte)(ComboButtons >> 8), (byte)(ComboButtons >> 16), (byte)(ComboButtons >> 24), (byte)(ComboButtons >> 32),
-                (byte)AimStart, (byte)(sbyte)AimBend, (byte)AimRest };
+                (byte)AimStart, (byte)(sbyte)AimBend, (byte)AimRest, (byte)(AimDead + 1) };
         }
 
         public byte[] EncodeProfile(byte flags)
@@ -233,6 +233,7 @@ namespace MegaJockey
             for (int i = 8; i < 13 && i < settings.Length; i++) combo |= (ulong)settings[i] << 8 * (i - 8);
             l.ComboButtons = combo == 0 ? DefaultCombo : combo;
             if (settings.Length > 15 && settings[13] != 0) { l.AimStart = settings[13]; l.AimBend = (sbyte)settings[14]; l.AimRest = settings[15]; }
+            if (settings.Length > 16 && settings[16] != 0) l.AimDead = settings[16] - 1;
             l.Attack = profile[2]; l.Release = profile[3]; l.Pulse = profile[4];
             // The driver accepts any button here; this program offers those with a lamp.
             l.RestartButton = profile[5] == 0 ? -1 : profile[5] - 1 - FirstButton;
@@ -274,7 +275,7 @@ namespace MegaJockey
             }).ToArray();
             return new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
                 { "format", "mega-jockey-lights" }, { "version", 3 }, { "mode", Mode.ToString() },
-                { "pressed", Pressed }, { "idle", IdleLevel }, { "gear", Gear }, { "startup", Startup }, { "combo", Combo }, { "aimStart", AimStart }, { "aimBend", AimBend }, { "aimRest", AimRest },
+                { "pressed", Pressed }, { "idle", IdleLevel }, { "gear", Gear }, { "startup", Startup }, { "combo", Combo }, { "aimStart", AimStart }, { "aimBend", AimBend }, { "aimRest", AimRest }, { "aimDead", AimDead },
                 { "attack", Attack }, { "release", Release }, { "pulse", Pulse },
                 { "restart", RestartButton < 0 ? "" : ButtonNames[RestartButton] },
                 { "idleMinutes", IdleMinutes }, { "idleEffect", IdleEffect.ToString() }, { "steps", steps }, { "buttons", buttons },
@@ -301,6 +302,7 @@ namespace MegaJockey
                     IdleMinutes = Int(d["idleMinutes"], 0, 255), IdleEffect = Enum<Idle>(d["idleEffect"]), Combo = version < 2 || (bool)d["combo"]
                 };
                 if (d.ContainsKey("aimStart")) { l.AimStart = Int(d["aimStart"], 1, 15); l.AimBend = Int(d["aimBend"], -100, 100); l.AimRest = Int(d["aimRest"], 0, AimStays); if (l.AimRest > 60 && l.AimRest != AimStays) throw new FormatException("A value in this file is out of range."); }
+                if (d.ContainsKey("aimDead")) l.AimDead = Int(d["aimDead"], 0, 50);
                 foreach (Dictionary<string, object> s in (object[])d["steps"])
                 {
                     var type = Enum<StepType>(s["type"]);

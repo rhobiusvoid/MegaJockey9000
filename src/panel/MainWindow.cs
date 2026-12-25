@@ -251,13 +251,16 @@ namespace MegaJockey
             aimDot = Put(g, new Ellipse { Width = 9, Height = 9, Fill = Green }, 0, 0);
             var start = Get<Slider>("AimStart"); var bend = Get<Slider>("AimBend");
             start.ValueChanged += (o, e) => { if (!filling) { live.AimStart = (int)start.Value; Changed(); } };
+            var dead = Get<Slider>("AimDead");
+            dead.ValueChanged += (o, e) => { if (!filling) { live.AimDead = (int)dead.Value; Changed(); } };
             bend.ValueChanged += (o, e) => { if (!filling) { live.AimBend = (int)bend.Value; Changed(); } };
             Choice("AimRest", AimRests.Select(t => t == 0 ? "Not at all" : t == Lights.AimStays ? "For as long as it is there" : t == 1 ? "For 1 second" : "For " + t + " seconds").ToList(),
                 () => Enumerable.Range(0, AimRests.Length).OrderBy(i => Math.Abs(AimRests[i] - live.AimRest)).First(), v => live.AimRest = AimRests[v]);
             refresh.Add(() =>
             {
                 Get<StackPanel>("AimBox").Visibility = live.FollowsAim ? Visibility.Visible : Visibility.Collapsed;
-                start.Value = live.AimStart; bend.Value = live.AimBend;
+                start.Value = live.AimStart; bend.Value = live.AimBend; dead.Value = live.AimDead;
+                Get<TextBlock>("AimDeadText").Text = live.AimDead + "%";
                 Get<TextBlock>("AimStartText").Text = live.AimStart.ToString();
                 Get<TextBlock>("AimBendText").Text = BendText(live.AimBend);
                 aimLine.Points = new PointCollection(Enumerable.Range(0, 73).Select(i => new Point(i / 72.0 * g.Width, g.Height - 2 - (g.Height - 6) * live.AimLevel(Math.Max(0.0001, i / 72.0)) / 15)));
@@ -268,8 +271,7 @@ namespace MegaJockey
         {
             if (!OnLights || !live.FollowsAim) return;
             var g = Get<Canvas>("AimGraph");
-            double x = Math.Min(1, Math.Max(Math.Abs(s.Axes[0] - 0x8000), Math.Abs(s.Axes[1] - 0x8000)) / 32767.0);
-            if (x < 0.03) x = 0; // as in the driver
+            double x = cal.Lean(s.Raw, live.AimDead);
             Canvas.SetLeft(aimDot, x * g.Width - 4.5);
             Canvas.SetTop(aimDot, g.Height - 2 - (g.Height - 6) * live.AimLevel(x) / 15 - 4.5);
         }

@@ -78,6 +78,6 @@ ammunition warning on the weapon buttons, and one that the user makes from up to
 Nor is this: the three rows from F1 to Line Color Change can show which way the aiming lever
 points, from level 2 for the slightest tilt to 15 at the end of its travel, along a curve that
 can be changed. Override, in the middle, comes on for three seconds when the lever is back
-within its dead zone. The other eight share the directions equally. A lamp that stays lit until pressed again keeps doing so meanwhile.
+within the dead zone of these lights, which is apart from the one games feel. The other eight share the directions equally. A lamp that stays lit until pressed again keeps doing so meanwhile.
 
 At level 1 the lamps flicker, on the hardware itself. From 2 up they are steady.
