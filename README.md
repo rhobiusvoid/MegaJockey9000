@@ -23,6 +23,7 @@ Status: 0.8, early. See [What has been tested](#what-has-been-tested).
 
 Needs 64-bit Windows 10 version 1809 or later. Open `MegaJockey9000-Setup-….exe` from the
 releases page. The [guide](docs/GUIDE.md) shows each step, and answers common questions.
+日本語の[ガイド](docs/GUIDE.ja.md)もあります。
 
 ![Mega Jockey Panel](docs/images/lights.png)
 

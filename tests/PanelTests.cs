@@ -358,7 +358,7 @@ namespace MegaJockey
             click("Revert");
             Get<RadioButton>(w, "LightsPage").IsChecked = true;
 
-            if (args.Length > 0) { if (args2 != null && args2.StartsWith("ja")) { Say.Echo = false; Say.Use("ja"); w = new MainWindow(); w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Preset("Switches and aiming lever"), Controls.Preset("Xbox controller")); } else { Say.Echo = false; Say.Use("en"); } Draw(w, args[0]); return 0; }
+            if (args.Length > 0) { bool ja = Environment.GetEnvironmentVariable("PANEL_LANG") == "ja"; if (ja || args2 != null && args2.StartsWith("ja")) { Say.Echo = false; Say.Use("ja"); w = new MainWindow(); w.UseSettings(new GameSettings()); w.ShowLoaded(Lights.Preset("Switches and aiming lever"), ja ? new Controls() : Controls.Preset("Xbox controller")); } else { Say.Echo = false; Say.Use("en"); } Draw(w, args[0]); return 0; }
             Reveal(w);
 
             // Everything in one file, and back

@@ -1,7 +1,8 @@
 # Guide
 
+English | [日本語](GUIDE.ja.md)
+
 How to set up the Steel Battalion controller on Windows, and answers to common questions.
-日本語：プログラムとセットアップは日本語でも表示されます（設定 → 言語）。
 
 ## 1. Plug it in
 

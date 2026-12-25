@@ -59,6 +59,7 @@ controller --USB-- WinUSB --- mj9000.dll (user-mode HID driver) --- Windows, gam
   versions of the controller, with green and with blue buttons.
 - Every text needs a line in `src/panel/ja.txt`, or the tests fail. Names printed on the controller stay
   English. `python tests/japanese_form.py check.html` makes a page for somebody who can correct them.
+- `docs/GUIDE.ja.md` is the Japanese guide: change it along with `docs/GUIDE.md`. It names buttons as `ja.txt` does.
 - Every control needs a name for screen readers. The tests check that too.
 - Dead zones are each player's own business: never change saved ones.
 

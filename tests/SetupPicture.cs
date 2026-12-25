@@ -14,6 +14,7 @@ namespace MegaJockey
         static void Main(string[] args)
         {
             new Application();
+            Say.Use(args.Length > 1 ? args[1] : "en");
             var setup = new Setup(false);
             setup.Welcome(false);
             var page = (UIElement)setup.Window.Content;
