@@ -387,17 +387,19 @@ static int cmd_light(int argc, char **argv)
     char *name, *next;
     int i, ok;
     if (argc < 1) goto usage;
-    for (name = strtok_s(argv[0], ",", &next); name; name = strtok_s(NULL, ",", &next)) {
-        while (*name == ' ') name++;
-        for (i = 0; i < SBC_LAMP_BUTTONS; i++) if (!_stricmp(name, sbc_button_names[SBC_BTN_EJECT + i])) lamps |= 1ULL << i;
-        for (i = 0; i < 7; i++) if (!_stricmp(name, gear_names[i])) lamps |= 1ULL << (SBC_LAMP_GEAR_R - SBC_LAMP_FIRST + i);
-        if (!_stricmp(name, "all")) lamps = (1ULL << SBC_PANEL_LAMPS) - 1;
-        else if (!lamps) { fprintf(stderr, "There is no light called \"%s\". Their names: mjctl light names\n", name); if (_stricmp(name, "names")) return 2; }
-    }
     if (!_stricmp(argv[0], "names")) {
         for (i = 0; i < SBC_LAMP_BUTTONS; i++) printf("%s\n", sbc_button_names[SBC_BTN_EJECT + i]);
         for (i = 0; i < 7; i++) printf("%s\n", gear_names[i]);
         return 0;
+    }
+    for (name = strtok_s(argv[0], ",", &next); name; name = strtok_s(NULL, ",", &next)) {
+        UINT64 found = 0;
+        while (*name == ' ') name++;
+        for (i = 0; i < SBC_LAMP_BUTTONS; i++) if (!_stricmp(name, sbc_button_names[SBC_BTN_EJECT + i])) found = 1ULL << i;
+        for (i = 0; i < 7; i++) if (!_stricmp(name, gear_names[i])) found = 1ULL << (SBC_LAMP_GEAR_R - SBC_LAMP_FIRST + i);
+        if (!_stricmp(name, "all")) found = (1ULL << SBC_PANEL_LAMPS) - 1;
+        if (!found) { fprintf(stderr, "There is no light called \"%s\". Their names: mjctl light names\n", name); return 2; }
+        lamps |= found;
     }
     for (i = 1; i < argc; i++) {
         char *end;

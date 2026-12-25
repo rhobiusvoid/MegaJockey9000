@@ -66,6 +66,7 @@ UmdfFileObjectPolicy       = AllowNullAndUnknownFileObjects
 UmdfMethodNeitherAction    = Copy
 UmdfFsContextUsePolicy     = CanUseFsContext2
 UmdfHostPriority           = PriorityHigh
+UmdfHostProcessSharing     = ProcessSharingDisabled ; an update must not wait for programs that hold the old one
 
 ; ---- Windows 11 -------------------------------------------------------------
 
@@ -92,6 +93,7 @@ UmdfFileObjectPolicy       = AllowNullAndUnknownFileObjects
 UmdfMethodNeitherAction    = Copy
 UmdfFsContextUsePolicy     = CanUseFsContext2
 UmdfHostPriority           = PriorityHigh
+UmdfHostProcessSharing     = ProcessSharingDisabled ; an update must not wait for programs that hold the old one
 
 ; ---- Common -----------------------------------------------------------------
 
