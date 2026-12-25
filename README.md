@@ -153,10 +153,12 @@ fade, and systems such as Night Scope stay lit until switched off. Eject starts
 over. None of this affects what games receive. [docs/LIGHTS.md](docs/LIGHTS.md)
 has the details, including the warning lights a game or mod could add.
 
-**Not too much light at once.** The old chips in the controller may burn out if every light is on at
-full brightness. Since 0.8.2 the driver never goes above a quarter of that: with more than nine bright lights,
-all get dimmer. Versions up to 0.8.1 have no such limit, so please update. In raw mode the other
-program decides.
+**Never more than half the panel at once.** The controller is over 20 years old, and nobody has spares for its main
+chip. So since 0.8.3 the driver lights at most 18 of the 37 lights at any moment, fades every one in and out,
+and gives buttons you hold a place first. Only what the games do themselves goes further: Line of Contact's light
+shows have up to 21, and Steel Battalion's start-up flashes the whole panel, never for longer than in the
+game. This cannot be switched off. Older versions have no such limit, so please update. In raw mode the other program
+decides, and on an Xbox the game does.
 
 **The aiming lever stays where you leave it.** It has no spring, so a game that
 treats it as a self-centring stick keeps turning until you move it back by hand.
@@ -195,13 +197,16 @@ On one controller, on Windows 10 22H2 with test signing off:
 - Moving the controller to a USB port it was never on: it works at once, with all its settings
 - A PC that knows nothing of the controller: no Zadig, no older driver, no settings. Ready in seconds,
   whether plugged in before or after installing, in both modes
+- The limits on the lights, from what the driver sent to a real controller: a start-up played five times
+  within 45 seconds flashes the whole panel the first time only, and Line of Contact's title screen stays at 21.
+  By eye: the radar sweep, and every light in turn from the Test page
 - Setup: installing, updating over a running panel, and removing it from Windows' list of apps
 - Random and damaged reports by the hundred thousand, with memory guarded against overruns
 - Saved settings, invalid reports, light timeouts, ten disable/enable cycles,
   switching to raw USB and back, reinstalling over an existing copy
 
-Not tested: the limit on the lights (0.8.2) on a real controller, the Japanese texts by somebody who speaks it, Windows 11, Secure Boot turned on (the design should not depend on
-it), sleep and resume, more than one game, the Elite Dangerous
+Not tested: how much current the lights draw, the Japanese texts by somebody who speaks it, Windows 11,
+Secure Boot turned on (the design should not depend on it), sleep and resume, more than one game, the Elite Dangerous
 example with the game itself, and xemu itself in raw mode.
 
 ## Building

@@ -98,7 +98,7 @@ namespace MegaJockey
         }
 
         public static readonly string[] PresetNames = {
-            "As in the game", "With title screen", "Switches on Comm", "Switches and aiming lever", "Quick start", "Lit cockpit", "Night", "Flashy start", "Plain buttons" };
+            "As in the game", "With title screen", "Switches on Comm", "Switches and aiming lever", "Quick start", "Night", "Flashy start", "Plain buttons" };
 
         public static Lights Preset(string name)
         {
@@ -119,18 +119,14 @@ namespace MegaJockey
                     l.Steps = new List<Step> { new Step(StepType.Sweep, (int)Sweep.Game, 1),
                         new Step(StepType.Press, Button("Start"), 30), new Step(StepType.Flash, 0, 5) };
                     break;
-                case "Lit cockpit":   // every label readable, presses stand out
-                    l.IdleLevel = 4;
-                    l.IdleMinutes = 10; l.IdleEffect = Idle.Dark;
-                    break;
                 case "Night":         // dim and slow, for a dark room
-                    l.Pressed = 6; l.IdleLevel = 2; l.Gear = 4; l.Release = 6;
+                    l.Pressed = 6; l.Gear = 4; l.Release = 6;
                     l.IdleMinutes = 5; l.IdleEffect = Idle.Dark;
                     break;
                 case "Flashy start":
                     l.Release = 6;
                     l.Steps = new List<Step> { new Step(StepType.Wave, (int)Show.Flicker, 40), new Step(StepType.Sweep, (int)Sweep.Scatter, 2),
-                        new Step(StepType.Sweep, (int)Sweep.Reverse, 2), new Step(StepType.Glow, 0, 5), new Step(StepType.Flash, 0, 12) };
+                        new Step(StepType.Sweep, (int)Sweep.Reverse, 2), new Step(StepType.Glow, 0, 3), new Step(StepType.Flash, 0, 5) };
                     l.IdleMinutes = 2; l.IdleEffect = Idle.Wave;
                     break;
                 case "Plain buttons":
@@ -170,6 +166,40 @@ namespace MegaJockey
             var l = Buttons[button];
             if (l.Does == Does.Dark) return false;
             return Pressed * l.Brightness / 15 == 1 || (l.Dim < 0 ? IdleLevel * l.Brightness / 15 : l.Dim) == 1;
+        }
+
+        // ---- How many at once -------------------------------------------
+
+        public const int AtOnce = 18, OnChip = 6;
+        /// <summary>The chip on the main board that lights a lamp, as in the driver's lamp_chip().</summary>
+        static int Chip(int lamp) { return lamp < 2 ? 0 : lamp < 10 ? 1 : lamp < 14 ? 2 : lamp < 22 ? 3 : lamp < 30 ? 4 : 5; }
+        /// <summary>Those of the lamps that the driver would light together, chosen as it does.</summary>
+        public static ulong Fit(ulong lamps)
+        {
+            ulong fit = 0; int left = AtOnce; var chip = new int[6];
+            foreach (int i in Enumerable.Range(0, LampCount).Where(i => i != 30 && (lamps >> i & 1) != 0).OrderByDescending(i => (i * 11 + 5) % 38))
+                if (left > 0 && chip[Chip(i)] < OnChip) { fit |= 1UL << i; left--; chip[Chip(i)]++; }
+            return fit;
+        }
+        /// <summary>The lamps in as many turns as it takes to see every one of them: one if they fit, or else three.</summary>
+        public static ulong[] Turns(ulong lamps)
+        {
+            if (Fit(lamps) == lamps) return new[] { lamps };
+            return Enumerable.Range(0, 3).Select(t => Enumerable.Range(0, LampCount).Where(i => i % 3 == t).Aggregate(0UL, (v, i) => v | lamps & 1UL << i)).ToArray();
+        }
+        /// <summary>The lamps that are lit, or blink, although nobody touches anything.</summary>
+        public ulong AlwaysOn()
+        {
+            if (Mode == Mode.Off) return 0;
+            ulong on = Gear > 0 ? 1UL << 32 : 0; // the lever is always in some gear
+            for (int i = 0; i < ButtonCount; i++)
+            {
+                var b = Buttons[i];
+                if (Mode == Mode.Simple) { if (IdleLevel > 0) on |= 1UL << i; continue; }
+                bool lit = Pressed * b.Brightness / 15 > 0 && (b.Does == Does.Steady || b.Does == Does.Pulse || b.Does == Does.Blink || b.Does == Does.Invert);
+                if (lit || (b.Dim < 0 ? IdleLevel * b.Brightness / 15 : b.Dim) > 0) on |= 1UL << i;
+            }
+            return on;
         }
 
         public bool Same(Lights o)
@@ -347,6 +377,8 @@ namespace MegaJockey
         }
 
         public static int MinTime(StepType t) { return t == StepType.Sweep ? 1 : t == StepType.Flash ? 2 : 0; }
+        /// <summary>The longest worth asking for: the driver cuts the two that light everything to what the game has.</summary>
+        public static int Longest(StepType t) { return t == StepType.Flash ? 5 : t == StepType.Glow ? 3 : MaxTime(t); }
         public static int MaxTime(StepType t) { return t == StepType.Sweep ? 30 : t == StepType.Flash ? 60 : 255; }
 
         public static T Enum<T>(object v)

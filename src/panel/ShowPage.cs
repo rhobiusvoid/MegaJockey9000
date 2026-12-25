@@ -16,7 +16,7 @@ namespace MegaJockey
         readonly ToggleButton[] showLamps = new ToggleButton[Lights.LampCount];
         readonly Rect[] lampAt = new Rect[Lights.LampCount];
         int frame;                                        // being edited
-        bool showPlaying;
+        bool showPlaying, frameFull;
         int showSent;                                     // when the controller last heard from this page
         byte[] sentShow = new Lights().EncodeShow(0), keptShow = new Lights().EncodeShow(0);
 
@@ -25,7 +25,8 @@ namespace MegaJockey
         // ---- Presets ------------------------------------------------------
 
         static readonly string[] ShowPresets = { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in", "Footsteps", "Breathing", "Curtain", "Sparks", "Reload", "Empty" };
-        // How far to the right each light is: the same numbers as in the driver.
+        // How far to the right each light is: the same numbers as in the driver. No picture asks for more
+        // lights than it shows at once.
         static readonly int[] Across = { 240, 243, 243, 243, 184, 206, 184, 206, 184, 206, 160, 160, 160, 102, 128, 152, 147, 147, 147, 134, 134, 134, 102, 128, 152, 95, 101, 108, 115, 122, -1, 29, 29, 29, 29, 29, 29, 29 };
         const ulong AllLamps = ((1UL << Lights.LampCount) - 1) & ~(1UL << 30);
 
@@ -75,6 +76,7 @@ namespace MegaJockey
                     for (int i = 0; i < 3; i++) { add(AllLamps & ~(127UL << 31), 15, 2, false); add(127UL << 31, 12, 2, false); }
                     break;
             }
+            foreach (var x in f) x.Lamps = Lights.Fit(x.Lamps);
             return f;
         }
         static bool SameFrames(List<Frame> a, List<Frame> b) { return new Lights { Frames = a }.EncodeShow(0).SequenceEqual(new Lights { Frames = b }.EncodeShow(0)); }
@@ -100,7 +102,10 @@ namespace MegaJockey
                 {
                     showPlaying = false;
                     if (live.Frames.Count == 0) { live.Frames.Add(new Frame()); frame = 0; }
-                    CurrentFrame.Lamps ^= 1UL << lamp;
+                    ulong then = CurrentFrame.Lamps ^ 1UL << lamp;
+                    // One more than the controller may light: say so instead. Fewer is always fine.
+                    if ((then >> lamp & 1) != 0 && Lights.Fit(then) != then) { frameFull = true; Refresh(); return; }
+                    CurrentFrame.Lamps = then;
                     Changed();
                 };
                 Put(c, b, x, y);
@@ -110,7 +115,7 @@ namespace MegaJockey
             var list = Get<ListBox>("Frames");
             list.SelectionChanged += (o, e) => { if (!filling && list.SelectedIndex >= 0) { showPlaying = false; frame = list.SelectedIndex; showSent = 0; Refresh(); } };
             Action<string, Action<Frame>> button = (name, act) => Get<Button>(name).Click += (o, e) => { act(CurrentFrame); Changed(); };
-            button("FrameAll", f => f.Lamps = AllLamps); button("FrameNone", f => f.Lamps = 0); button("FrameSwap", f => f.Lamps = AllLamps & ~f.Lamps);
+            button("FrameAll", f => f.Lamps = Lights.Fit(AllLamps)); button("FrameNone", f => f.Lamps = 0); button("FrameSwap", f => f.Lamps = Lights.Fit(AllLamps & ~f.Lamps));
             Action<int> move = by => { var f = CurrentFrame; live.Frames.RemoveAt(frame); frame += by; live.Frames.Insert(frame, f); };
             button("FrameLeft", f => move(-1)); button("FrameRight", f => move(1));
             button("FrameRemove", f => { live.Frames.RemoveAt(frame); frame = Math.Max(0, Math.Min(frame, live.Frames.Count - 1)); });
@@ -171,6 +176,11 @@ namespace MegaJockey
             Get<TextBlock>("ShowSummary").Text = Say.T(live.Frames.Count == 0 ? "" : live.Frames.Count + (live.Frames.Count == 1 ? " picture, " : " pictures, ") + FrameTime(live.Frames.Sum(f => f.Time)) + ", then from the start again");
             Get<TextBlock>("FrameTitle").Text = Say.T(now == null ? "Your own light show" : showPlaying ? "Playing" : "Picture " + (frame + 1) + " of " + live.Frames.Count);
             Get<TextBlock>("FrameNote").Text = Say.T(now == null ? "Made of pictures that follow each other, like a flip book." : "Click the lights you want on.");
+            bool over = now != null && Lights.Fit(now.Lamps) != now.Lamps;
+            Get<TextBlock>("FrameLimit").Text = Say.T(over ? "This picture has too many lights, so some will stay dark. At most 18 can be on at once, and 6 that share a chip. Switch some off."
+                : "That one stays off: at most 18 lights can be on at once, and 6 that share a chip. Switch another one off first.");
+            Show(Get<TextBlock>("FrameLimit"), over || frameFull);
+            frameFull = false;
             Show(Get<StackPanel>("FrameBox"), now != null && !showPlaying);
             if (now == null) { foreach (var b in showLamps) if (b != null) Paint(b, 0); return; }
             Get<Slider>("FrameLevel").Value = now.Level; Get<TextBlock>("FrameLevelText").Text = Say.T(now.Level == 1 ? "1 (flickers)" : now.Level.ToString());

@@ -58,10 +58,27 @@ enum {
 #define SBC_LAMP_MAX    15 /* brightest */
 #define SBC_LAMP_WIRED  37 /* 4..41 without 34 */
 
-/* The most the panel may draw, as the sum of all lamp levels: a quarter of every
- * lamp at full brightness. More could burn out the controller's chips, for which
- * there are no spare parts. Not a setting on purpose; see docs/LIGHTS.md. */
-#define SBC_LAMP_BUDGET (SBC_LAMP_WIRED * SBC_LAMP_MAX / 4)
+/* How many lamps may be lit at the same moment, however dim: half the panel. Lamps are
+ * dimmed by switching them on and off, all at the same moment, so dim ones draw as much
+ * together as bright ones. More may be too much for the controller's chips, and nobody has
+ * a spare for the main one. Not a setting on purpose; see docs/LIGHTS.md. */
+#define SBC_LAMP_AT_ONCE (SBC_LAMP_WIRED / 2)
+/* And how many of those on any one of the six chips that switch the lamps. Each lamp has
+ * 330 ohms at 3.3 V, so whatever the LED, six stay below the 70 mA such a chip may carry. */
+#define SBC_LAMP_CHIPS 6
+#define SBC_LAMP_CHIP_AT_ONCE 6
+/* Two things the games themselves do go further. Line of Contact's own shows have up to 21
+ * lamps lit, still 6 on a chip. And in its start-up Steel Battalion flashes the whole panel
+ * twice, with more than those lit for 200 and for 100 reports of 4 ms. The driver does it
+ * for exactly as long, and then not again for 30 seconds. */
+#define SBC_LAMP_SHOW 21
+#define SBC_FLASH_LONGEST 200
+#define SBC_FLASH_SHORTER 100
+#define SBC_FLASH_REST    7500
+enum { SBC_KIND_USUAL, SBC_KIND_SHOW, SBC_KIND_FLASH };
+/* Longer steps are cut to what the game has. */
+#define SBC_GLOW_MOST 3 /* SBC_STEP_GLOW, tenths of a second */
+#define SBC_JOLT_MOST 5 /* SBC_STEP_FLASH                    */
 
 /* Gear lever byte; 0 means "between two gears". */
 #define SBC_GEAR_R (-2)
@@ -174,9 +191,18 @@ int  sbc_settings_valid(const SBC_SETTINGS *s);
 
 void sbc_out_init(uint8_t out[SBC_USB_OUT_LEN]);
 void sbc_out_set_lamp(uint8_t out[SBC_USB_OUT_LEN], int lamp, uint8_t level);
-/* Dims everything alike if it is more than SBC_LAMP_BUDGET. Has to be the last
- * thing done to a report before it goes to the controller. */
-void sbc_out_limit(uint8_t out[SBC_USB_OUT_LEN]);
+/* Stands between everything that wants lamps and the controller. Changes a report so
+ * that from one to the next no lamp jumps, and never more than SBC_LAMP_AT_ONCE are lit,
+ * or SBC_LAMP_CHIP_AT_ONCE on one chip, those still fading out included. kind, from
+ * sbc_out_kind, lets the games' own shows and flashes go further, for as long as they do.
+ * If more are wanted, those in first (bit n = lamp SBC_LAMP_FIRST + n) get a place
+ * before others, then the brightest. Has to be the last thing done to a report, and
+ * once per USB report, as that is its clock. Starts as all zeros, with a dark panel. */
+typedef struct {
+    uint8_t  level[SBC_LAMP_LAST + 1], tick, over;
+    uint16_t run, spent, rest; /* reports: this flash, all lately, and since the last */
+} SBC_GUARD;
+void sbc_out_guard(SBC_GUARD *g, uint8_t out[SBC_USB_OUT_LEN], uint64_t first, int kind);
 
 /* Game mode. By default a re-implementation of how the panel behaves in Steel
  * Battalion, as far as it follows from the controls alone; see docs/LIGHTS.md.
@@ -279,6 +305,7 @@ typedef struct {
     uint16_t clock;   /* frames in this step                                 */
     uint16_t jolt;    /* thousandths of a flash                              */
     uint8_t  jolt_div;
+    uint8_t  flash;   /* frames left in which the whole panel may be lit      */
     uint8_t  step;    /* index into the profile's steps, or SBC_RUNNING      */
     uint8_t  startup, tuner;
     uint8_t  show;    /* light show covering the panel: SBC_WAVE_* + 1        */
@@ -322,6 +349,10 @@ int  sbc_guest_play(SBC_GUEST *g, const uint8_t *in, size_t len);
 /* Once per USB report. */
 void sbc_guest_tick(SBC_GUEST *g);
 void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_USB_OUT_LEN]);
+/* The single lamps programs hold now, for sbc_out_guard. */
+uint64_t sbc_guest_holds(const SBC_GUEST *g);
+/* SBC_KIND_*: what the lamps are doing now, for sbc_out_guard. */
+int sbc_out_kind(const SBC_PANEL *p, const SBC_PROFILE *f, const SBC_SETTINGS *cfg, const SBC_GUEST *g);
 
 /* ---- HID side ---------------------------------------------------------- */
 

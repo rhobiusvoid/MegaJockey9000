@@ -36,22 +36,24 @@ controller --USB-- WinUSB --- mj9000.dll (user-mode HID driver) --- Windows, gam
 5. **Reports only grow at the end.** Older programs and saved settings are shorter; zeros stand for
    the usual value.
 6. **Never create the shared settings key anew with `New-Item -Force`** if it exists: that empties it.
-7. **Every lamp report goes through `sbc_out_limit` last**, right before it is sent, and the limit does not become a
-   setting. Too much light at once can burn out the controller, see [LIGHTS.md](LIGHTS.md#never-too-much-light-at-once).
+7. **Every lamp report goes through `sbc_out_guard` last**, right before it is sent, once per USB report. The limit
+   does not become a setting. Too many lamps at once may be too much for the controller's chips, however dim they are, see
+   [LIGHTS.md](LIGHTS.md#never-too-many-lights-at-once).
 
 ## Things that look like bugs
 
 - The **aiming lever has no spring**. It stays where it is, so there is no rest position to measure.
   The rotation lever, sight stick and pedals do spring back.
 - Lamps **flicker at brightness 1**. The controller does that.
-- Lamps **get dimmer when many are lit**, and the whole panel at once is only at 3. That is rule 7.
+- **Only 18 lamps are lit** although more should be, a lamp waits a moment for its turn, or a start-up
+  played again right away flashes only half the panel. That is rule 7.
 - The **first Xbox controller after an installation** comes, goes, and comes back after about 8
   seconds. That is Windows setting it up. Later it takes about 2.
 - If the PC or the service goes down within 20 seconds of creating the Xbox controller, the next start
   uses one built into the main driver instead, which some programs list twice.
   `mjctl pad separate` goes back.
 - The buttons for switching modes do nothing while a game or a test window has the controller open.
-- The driver's version shows as `0.8` although the package is `0.8.2`: only `SBC_DRIVER_VERSION_*` in
+- The driver's version shows as `0.8` although the package is `0.8.3`: only `SBC_DRIVER_VERSION_*` in
   `sbc.h` is in the driver.
 
 ## How the panel should be
@@ -98,7 +100,7 @@ Small things found after 0.8.1 came out:
 1. Raise `$Version` in `build.ps1`. The panel only replaces an older one that is still running if this
    went up. If the driver changed, raise `SBC_DRIVER_VERSION_*` in `src/core/sbc.h` too.
 2. `build.ps1`, install the setup file over the last version, `tests\live.ps1`.
-3. Commit and push. Make a release on GitHub with the tag `v` and the version, such as `v0.8.2`, and
+3. Commit and push. Make a release on GitHub with the tag `v` and the version, such as `v0.8.3`, and
    attach the setup file. **Do not mark it as a pre-release**: the panel's notice about new versions
    asks for the latest release, and GitHub leaves pre-releases out of that.
 

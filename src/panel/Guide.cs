@@ -85,7 +85,7 @@ namespace MegaJockey
                     int done = tracker == null ? 0 : Enumerable.Range(0, Controls.AxisCount).Count(tracker.Done);
                     step = 2; head = "Measure the levers and pedals"; text = string.Format(Say.T("Move each lever and pedal to both ends, then back to rest. {0} of {1} done."), done, Controls.AxisCount); yes = "Finish"; no = "Skip this"; break;
                 case Welcome.Play: step = 3; head = "What will you play?"; text = "Most games want an Xbox controller, sims a joystick. You can choose again for each game later."; yes = "Most PC games"; no = "Decide later"; break;
-                case Welcome.Raw: step = 3; head = "Steelbound and xemu"; text = "They need the controller to themselves. When you want to play, choose “Use with Steelbound / xemu” above, and “Back to games” afterwards."; yes = "Next"; no = null; break;
+                case Welcome.Raw: step = 3; head = "Steelbound and xemu"; text = "They need the controller to themselves. When you want to play, choose “Use with Steelbound / xemu” above, and “Back to games” afterwards. The limit of 18 lights does not apply there: the other program decides."; yes = "Next"; no = null; break;
                 case Welcome.End: step = 4; head = "Ready"; text = "Here you change the lights. Controls and Games are next to it. Minimize this window to keep it next to the clock."; yes = "Done"; no = null; break;
             }
             Get<TextBlock>("GuideHead").Text = (step > 0 ? string.Format(Say.T("{0} of {1}"), step, 4) + "   " : "") + Say.T(head);

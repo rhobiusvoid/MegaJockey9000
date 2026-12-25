@@ -38,8 +38,8 @@ Override and Night Scope stay lit until pressed again. Eject begins the start-up
 again. Controls always reach games normally, whatever the lights are doing.
 
 Differences from the game: the pauses between steps are fixed, where the game
-waits for its screens to load; Start always succeeds first time; the flashes are
-much dimmer, [on purpose](#never-too-much-light-at-once); and
+waits for its screens to load; Start always succeeds first time; the flashes cannot be
+made longer or repeated at will, [on purpose](#never-too-many-lights-at-once); and
 the Manipulator is a plain toggle.
 
 ## What needs a game's help
@@ -70,39 +70,94 @@ about one wave a second. Another screen uses 3.7 instead of 0.6, which looks lik
 The driver has both, as a start-up step and as an idle effect; the preset *With title
 screen* uses the first as the game does.
 
-## Never too much light at once
+## Never too many lights at once
 
-An owner who works on these controllers warned us: every lamp draws its current through the
-controller's own chips, and too many bright ones at once can burn them out. That goes for an Xbox as
-much as for a PC. The main chip is a Panasonic MN102H797BB with a program nobody has a copy of, so
-it cannot be replaced.
+An owner who works on these controllers warned us: too many lamps at once can draw too much current from the
+main chip, and possibly from the chips that switch the lamps. The lamps themselves are not the worry. That
+goes for an Xbox as much as for a PC. The main chip is a Panasonic MN102H797BB with a program nobody has a
+copy of, so it cannot be replaced. Their advice: half of the lamps at full brightness, all at once,
+should be fine, and fade them in and out as the games do.
 
-So since 0.8.2 all lamp levels together may add up to **138**. That is a quarter of the 37 lamps at
-full brightness, the share that owner suggested. Up to nine full lamps are untouched. Above that, all
-are dimmed by the same share, but none below 2, where they would flicker. The whole panel at once
-comes out at level 3.
+So since 0.8.3, in every report the driver sends:
 
-`sbc_out_limit` does this as the last step before the controller, so it holds for the effects, for the
-user's own shows, for programs and games, and for the mode switch combo. It is not a setting.
+- **At most 18 of the 37 lamps are lit,** however dim, and counting those still fading out. A new one has to
+  wait for a place.
+- **At most 6 of those are on one chip,** see below.
+- **No lamp jumps.** From dark to full, and back, takes 120 ms or longer: as fast as a pressed button lights up in
+  the game. Only when the driver stops does everything go dark at once.
 
-| | Before, at most | Now |
+Two things that the games themselves do go further, exactly as far as there:
+
+- **Line of Contact's two shows** may have 21 lamps lit, still 6 on a chip, while they run by themselves. As soon
+  as a program holds a lamp of its own on top, it is 18 again.
+- **Steel Battalion's two start-up flashes** light the whole panel, and come on within a frame. The first has more
+  than 21 lamps lit for 0.8 seconds, the second for 0.4. The driver allows 0.8 seconds in one go and 1.2 in all. After
+  that a flash lights 18 lamps, until 30 seconds have passed without one. A start-up that asks for longer
+  flashes gets these. For that moment there are 8 lamps on some chips, as in the game.
+
+The same owner is fine with the games' own sequences. That the games do it is a reason to think it is safe, not
+proof: nobody has measured it, and the controllers were new then.
+
+If more lamps are wanted, buttons that are held and lamps a game asks for by name go first, then the
+brightest, then those already lit.
+
+Counting lamps is what matters, not adding up their brightness. The board dims a lamp by switching it on and
+off quickly (PWM), always at full current, and it switches all of them on at the same moment. So dim lamps
+draw as much together as bright ones, only for a shorter time.
+
+`sbc_out_guard` does this as the last step before the controller, so it holds for the effects, for the
+user's own shows, for programs and games, and for the mode switch combo. It is not a setting. Mega Jockey Panel
+says so when somebody asks for more, and does not let a picture of a light show have too many.
+
+| Lamps lit at once, at most | Wanted | Sent |
 |---|---|---|
-| Start-up, both flashes | 100 % | 23 % |
-| Alarm, breathe | 100 % | 20 % |
-| Radar | 39 % | 24 % |
-| Line of Contact's two shows | 34-36 % | 24 % |
+| Start-up, both flashes | 37 | 37, for 1.2 seconds in all |
+| Line of Contact's two shows | 21 | 21 |
+| Radar | 16 | 16 |
+| Alarm, breathe | 37 | 18 |
+| Your own show, or lights that stay on | up to 37 | 18 |
 
-What is known, and what is not:
+### Which lamps share a chip
 
-- A slow-motion video of bare boards shows Line of Contact's flicker: each lamp follows half a sine
-  wave, at its own time. The cycling comes from the game. The controller does not
-  limit anything by itself, and a lamp at 15 looks steady.
-- The game's own shows reach about a third of full power, with up to 21 lamps lit, so a quarter is on the
-  careful side. The game also lights the whole panel in its start-up, for a moment.
-- The limit is on the average current. Lamps are dimmed by switching them on and off
-  quickly, so many dim lamps may still be on in the same instant. Whether that matters is not known.
-- Not known either: the current of one lamp, and which lamps share a chip. Nine full lamps on one chip
-  would pass this limit. Somebody with a board and a meter could settle both.
+All lamps, those on the side blocks too, are switched by six 74HC595 chips on the main board, up to eight on
+each. The side blocks have no chips of their own.
+
+| Chip | Lamps |
+|---|---|
+| IC7 | Ignition, Start, Open/Close, Map Zoom, Mode Select, Sub Monitor, Zoom In, Zoom Out |
+| IC8 | Eject, Cockpit Hatch |
+| IC11 | The gears |
+| IC15 | Main and Sub Weapon Control, Magazine Change, Comm 1-5 |
+| IC16 | Extinguisher, Chaff, Tank Detach, Override, Night Scope, F1, F2, F3 |
+| IC17 | F.S.S., Manipulator, Line Color Change, Washing |
+
+This comes from an owner's notes on the board, which are not complete and not all verified. They have
+37 lamps, as we do. Gear 5 is not listed under any chip there; IC11 has the other gears and a free output.
+
+### What is known, and what is not
+
+- Neither game limits anything. Each lamp is worked out for itself, and the levels go to the controller as they
+  are. Nor does Microsoft's library in between, or the controller.
+- The sweep in Steel Battalion's start-up lights 9 lamps at most. The flashes light the whole panel, but briefly.
+  Line of Contact's shows have about 18 lit all the time, 21 at most and 6 on one chip, but only as bright
+  together as 12 full ones, 14 at most. No lamp stays on for longer than about half a second.
+- Nobody has measured what the main chip can take. Half the panel is the advice of somebody who knows the board.
+- The games fade the lamps themselves: they work out every level and send it, 30 times a second. So the controller
+  does not seem to do it for them.
+- The whole board runs at 3.3 V, says the same owner. Nobody knows which LEDs these are, and old ones may draw more
+  than new ones. But each has a 330 ohm resistor, and that alone keeps any LED below 11 mA. An old red one
+  should take about 5. That is worked out, not measured.
+- A 74HC595 may carry 70 mA. Six lamps stay below 67 whatever the LED; eight might not.
+- 18 lamps stay below 200 mA whatever the LED, and should be nearer 95. All 37 could be up to 410, and should be
+  nearer 190.
+- That they are switched on together comes from a video of bare boards at 240 frames a second. Nine lamps
+  could be compared: at full brightness they are steady, below that they all flicker to the same beat, once the
+  camera reading its picture line by line is allowed for.
+- Whose current is it? The notes on the board trace the lamps to the 74HC595s: all eight pins they name are
+  outputs of that chip, and there are 48 such outputs for 37 lamps. Then the main chip only tells those chips what
+  to do. But the same owner has also said that it seems to drive the lamps directly. A continuity test, with
+  the controller unplugged, from a lamp's resistor to pin 7 of IC7 (Ignition, R14) would settle it.
+- Not known: what the main chip can take. We found no data sheet for it.
 - In raw mode the other program drives the lamps, and nothing here can limit it.
 
 ## Shows of our own

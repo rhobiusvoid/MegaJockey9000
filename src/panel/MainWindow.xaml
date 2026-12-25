@@ -500,9 +500,10 @@
         <StackPanel Margin="18,16">
           <TextBlock x:Name="FrameTitle" Style="{StaticResource Head}"/>
           <TextBlock x:Name="FrameNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+          <TextBlock x:Name="FrameLimit" Foreground="#F0B45A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
           <StackPanel x:Name="FrameBox">
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-              <Button x:Name="FrameAll" Content="All on" Margin="0,0,8,0"/><Button x:Name="FrameNone" Content="All off" Margin="0,0,8,0"/><Button x:Name="FrameSwap" Content="Swap on and off"/>
+              <Button x:Name="FrameAll" Content="Half on" Margin="0,0,8,0"/><Button x:Name="FrameNone" Content="All off" Margin="0,0,8,0"/><Button x:Name="FrameSwap" Content="Swap on and off"/>
             </StackPanel>
             <DockPanel Margin="0,14,0,0"><TextBlock x:Name="FrameLevelText" DockPanel.Dock="Right"/><TextBlock Text="Brightness"/></DockPanel>
             <Slider x:Name="FrameLevel" Minimum="1" Maximum="15" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3" Margin="0,4,0,0" AutomationProperties.Name="Brightness of this picture"/>
@@ -551,6 +552,7 @@
             <Button x:Name="TestAgain" Content="Start over" Margin="0,0,8,0"/>
             <Button x:Name="AllLights" Content="Light every button"/>
           </StackPanel>
+          <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="A third of the lights at a time."/>
           <Separator Margin="0,18"/>
           <TextBlock Text="Levers and pedals" Style="{StaticResource Head}"/>
           <TextBlock x:Name="CalibrateNote" Style="{StaticResource Note}" Margin="0,8,0,0"/>
@@ -609,6 +611,7 @@
             </StackPanel>
             <DockPanel Margin="0,12,0,0"><TextBlock x:Name="StepTimeText" DockPanel.Dock="Right"/><TextBlock x:Name="StepTimeLabel"/></DockPanel>
             <Slider x:Name="StepTime" IsSnapToTickEnabled="True" TickFrequency="1" Margin="0,4,0,0" AutomationProperties.Name="Step length"/>
+            <TextBlock x:Name="StepNote" Foreground="#F0B45A" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" Text="This lights the whole panel. To protect the controller it never lasts longer than in Steel Battalion, and after two flashes only half the panel lights up for 30 seconds."/>
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
               <Button x:Name="StepLeft" Content="Earlier" Margin="0,0,8,0"/>
               <Button x:Name="StepRight" Content="Later" Margin="0,0,8,0"/>
@@ -637,6 +640,7 @@
 
           <Separator Margin="0,18"/>
           <TextBlock Text="All lights" Style="{StaticResource Head}"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="To protect the controller, at most 18 lights are on at once. Buttons you hold go first. Only the flashes and light shows from the games go further."/>
           <ComboBox x:Name="LightMode" Margin="0,10,0,0" AutomationProperties.Name="Light mode"/>
           <Grid x:Name="Sliders" Margin="0,10,0,0"/>
           <TextBlock x:Name="AllNote" Foreground="#F0B45A" TextWrapping="Wrap" Margin="0,6,0,0"/>

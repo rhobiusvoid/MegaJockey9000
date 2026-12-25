@@ -33,8 +33,8 @@ R, N, 1-5, 47-62 tuner 0-15.
 | 1 | Hold: 0 gives the lights back to the driver, 1-254 keeps them for that many tenths of a second, 255 keeps them until released |
 | 2-21 | Lamp nibbles, exactly as bytes 2-21 of the [USB output report](PROTOCOL.md) |
 
-All levels together are [kept to 138](LIGHTS.md#never-too-much-light-at-once), whichever report they
-come from. The status report has the levels after that.
+Whichever report they come from, [at most 18 lamps are lit at once, and 6 on one chip](LIGHTS.md#never-too-many-lights-at-once),
+and each fades by one level at a time. The status report has the levels after that.
 
 Prefer a hold of a second or so, refreshed while your program runs: if it
 crashes, the panel then goes back to normal by itself.
@@ -128,9 +128,9 @@ frames a second.
 | 0 wait for a button | Button, USB order from 0 (3-32) | Seconds before going on anyway, 0 = never |
 | 1 pause | | Tenths of a second |
 | 2 sweep | 0 as in the game, 1 backwards, 2 scattered | Frames per move, 1-30 |
-| 3 everything on | | Tenths of a second |
+| 3 everything on | | Tenths of a second; more than 3 counts as 3 |
 | 4 light show | As in report 18 | Tenths of a second, 0 = until any button |
-| 5 flash | | Loses 1/time of its strength per frame, 2-60 |
+| 5 flash | | Loses 1/time of its strength per frame, 2-60; more than 5 counts as 5 |
 
 Behaviours: 0 lights while held, 1 stays lit until pressed again, 2 always lit,
 3 pulses, 4 never lit, 5 blinks, 6 pulses until pressed again, 7 goes dark while held,

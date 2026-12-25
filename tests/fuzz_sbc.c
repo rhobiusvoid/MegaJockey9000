@@ -70,6 +70,8 @@ int main(int argc, char **argv)
             if (ok && kind >= 2 && kind <= 4) memset(w, 0, sizeof(*w)); /* as the driver does */
             if (ok && !rnd(20)) sbc_panel_init(p, set->startup);
             for (i = 0; i < 12; i++) {
+                static SBC_GUARD guard;
+                static int crowded;
                 unsigned k;
                 size_t n = rnd(50) ? SBC_USB_IN_LEN : rnd(SBC_USB_IN_LEN);
                 for (k = 0; k < SBC_USB_IN_LEN; k++) raw[k] = (uint8_t)rnd(256);
@@ -83,9 +85,10 @@ int main(int argc, char **argv)
                 sbc_guest_tick(g);
                 sbc_out_init(out); sbc_out_auto(out, s, p, f, set); sbc_guest_lamps(g, f, out);
                 sbc_combo_feed(combo, set->combo, s->buttons); sbc_combo_lamps(combo, set->combo, out);
-                sbc_out_limit(out);
-                for (k = SBC_LAMP_FIRST, n = 0; k <= SBC_LAMP_LAST; k++) n += out[k / 2] >> (4 * (k % 2)) & 15;
-                if (n > SBC_LAMP_BUDGET) { printf("the lamps draw too much\n"); return 1; }
+                sbc_out_guard(&guard, out, sbc_guest_holds(g) | s->buttons >> SBC_BTN_EJECT, sbc_out_kind(p, f, set, g));
+                for (k = SBC_LAMP_FIRST, n = 0; k <= SBC_LAMP_LAST; k++) n += (out[k / 2] >> (4 * (k % 2)) & 15) != 0;
+                crowded = n > SBC_LAMP_SHOW ? crowded + 1 : 0;
+                if (crowded > SBC_FLASH_LONGEST) { printf("too many lamps at once\n"); return 1; }
                 if (sbc_hid_descriptor(d, sbc_map_devices(c)) > SBC_HID_DESCRIPTOR_MAX) { printf("the descriptor is too long\n"); return 1; }
             }
         }

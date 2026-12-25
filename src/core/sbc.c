@@ -292,27 +292,88 @@ void sbc_out_set_lamp(uint8_t out[SBC_USB_OUT_LEN], int lamp, uint8_t level)
 
 static int out_lamp(const uint8_t *out, int lamp) { return out[lamp / 2] >> (4 * (lamp & 1)) & 15; }
 
-void sbc_out_limit(uint8_t out[SBC_USB_OUT_LEN])
+/* Which of the 74HC595 chips on the main board lights a lamp. */
+static int lamp_chip(int lamp)
 {
-    uint8_t level[SBC_LAMP_LAST + 1] = {0};
-    int lamp, share, sum, total = 0;
+    return lamp <= SBC_BTN_COCKPIT_HATCH + 1 ? 0  /* Eject, Cockpit Hatch        */
+         : lamp <= SBC_BTN_ZOOM_OUT + 1      ? 1  /* Ignition to Zoom Out        */
+         : lamp <= SBC_BTN_WASHING + 1       ? 2  /* FSS to Washing              */
+         : lamp <= SBC_BTN_F3 + 1            ? 3  /* Extinguisher to F3          */
+         : lamp <= SBC_BTN_COMM5 + 1         ? 4  /* Weapon Control and Comm     */
+         :                                     5; /* the gears                   */
+}
+
+/* Who gets a place: those that go first, then the brightest, then those that are lit
+ * already, so that places do not wander, then some from all over the panel. */
+static int guard_places(const SBC_GUARD *g, const uint8_t *out, uint64_t first, int most, int on_chip, uint8_t *to, uint8_t *order)
+{
+    int chip[SBC_LAMP_CHIPS] = {0}, lamp, places;
+    memset(to, 0, SBC_LAMP_LAST + 1);
+    for (places = 0; places < most; places++) {
+        int best = 0, top = 0;
+        for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) {
+            int v = out_lamp(out, lamp), i = lamp - SBC_LAMP_FIRST, rank;
+            if (!v || to[lamp] || chip[lamp_chip(lamp)] >= on_chip) continue;
+            rank = (int)(first >> i & 1) << 11 | v << 7 | (g->level[lamp] != 0) << 6 | (i * 11 + 5) % 38;
+            if (rank > top) { top = rank; best = lamp; }
+        }
+        if (!best) break;
+        order[places] = (uint8_t)best;
+        to[best] = (uint8_t)out_lamp(out, best);
+        chip[lamp_chip(best)]++;
+    }
+    return places;
+}
+
+void sbc_out_guard(SBC_GUARD *g, uint8_t out[SBC_USB_OUT_LEN], uint64_t first, int kind)
+{
+    uint8_t to[SBC_LAMP_LAST + 1], order[SBC_LAMP_WIRED];
+    int chip[SBC_LAMP_CHIPS] = {0}, most, on_chip = SBC_LAMP_CHIP_AT_ONCE, lamp, n, places, lit = 0;
 
     sbc_out_set_lamp(out, SBC_LAMP_GEAR_R - 1, 0); /* not wired */
-    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) total += out_lamp(out, lamp);
-    if (total <= SBC_LAMP_BUDGET) return;
+    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) lit += g->level[lamp] != 0;
 
-    /* At level 1 lamps flicker, so none is dimmed to less than 2. That can add up to
-     * too much again: then the others get less. All lamps at 2 are within the budget. */
-    for (share = SBC_LAMP_BUDGET; share >= 0; share--) {
-        for (lamp = SBC_LAMP_FIRST, sum = 0; lamp <= SBC_LAMP_LAST; lamp++) {
-            int v = out_lamp(out, lamp), to = v * share / total;
-            if (to < 2) to = v < 2 ? v : 2;
-            level[lamp] = (uint8_t)to;
-            sum += to;
-        }
-        if (sum <= SBC_LAMP_BUDGET) break;
+    /* The clock of the full panel, and of a flash of fewer. */
+    if (lit > SBC_LAMP_SHOW || (kind == SBC_KIND_FLASH && lit > SBC_LAMP_AT_ONCE)) { g->run++; g->spent++; g->rest = 0; }
+    else {
+        g->run = 0;
+        if (g->rest < SBC_FLASH_REST) g->rest++;
+        else g->spent = 0;
     }
-    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) sbc_out_set_lamp(out, lamp, level[lamp]);
+
+    most = kind == SBC_KIND_SHOW ? SBC_LAMP_SHOW : SBC_LAMP_AT_ONCE;
+    places = guard_places(g, out, first, most, on_chip, to, order);
+    if (kind != SBC_KIND_FLASH) g->over = 0;
+    else {
+        int one = SBC_FLASH_LONGEST - g->run, all = SBC_FLASH_LONGEST + SBC_FLASH_SHORTER - g->spent, high = 0;
+        for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) if (!to[lamp] && g->level[lamp] > high) high = g->level[lamp];
+        /* Time to go if the others need all that is left to fade out, or if there is not enough to begin. */
+        if ((one < all ? one : all) <= 2 * high + 2 || (g->run <= 1 && all + g->run < SBC_FLASH_SHORTER)) g->over = 1;
+        if (g->over) kind = SBC_KIND_USUAL;
+        else places = guard_places(g, out, first, most = SBC_LAMP_WIRED, on_chip = 8, to, order);
+    }
+
+    /* One level every 8 ms, 120 ms from dark to full: as fast as a pressed button lights up in
+     * the game. Its flash comes on within a frame. Down first, which makes room for others. */
+    g->tick ^= 1;
+    if (g->tick) {
+        lit = 0;
+        for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) {
+            if (g->level[lamp] > to[lamp]) g->level[lamp]--;
+            if (g->level[lamp]) { lit++; chip[lamp_chip(lamp)]++; }
+        }
+        for (n = 0; n < places; n++) {
+            int *c = &chip[lamp_chip(lamp = order[n])], by = kind == SBC_KIND_FLASH ? 4 : 1;
+            if (g->level[lamp] >= to[lamp]) continue;
+            if (!g->level[lamp]) {
+                if (lit >= most || *c >= on_chip) continue;
+                lit++;
+                ++*c;
+            }
+            g->level[lamp] = (uint8_t)(g->level[lamp] + by < to[lamp] ? g->level[lamp] + by : to[lamp]);
+        }
+    }
+    for (lamp = SBC_LAMP_FIRST; lamp <= SBC_LAMP_LAST; lamp++) sbc_out_set_lamp(out, lamp, g->level[lamp]);
 }
 
 void sbc_profile_defaults(SBC_PROFILE *f)
@@ -435,9 +496,10 @@ static int show_level(int wave, uint32_t frame, int i, const SBC_SHOW *own)
     };
     int n, d;
     switch (wave) {
-    case SBC_WAVE_RADAR: /* a beam from left to right every 2.7 seconds, with an afterglow */
-        d = (int)(frame % 80 * 5) - across[i];
-        return d < 0 || d > 120 ? 0 : SBC_FULL * (120 - d) / 120;
+    case SBC_WAVE_RADAR: /* a beam from left to right every 2 seconds, with an afterglow of 16 lamps at most */
+        /* The gears take turns: all seven are on one chip, which would leave one of them dark for good. */
+        d = (int)(frame % 62 * 5) - (i > 30 ? 14 + 5 * (i - 31) : across[i]);
+        return d < 0 || d > 60 ? 0 : d < 5 ? SBC_FULL : SBC_FULL * (60 - d) / 55;
     case SBC_WAVE_ALARM: /* everything, twice a second */
         n = (int)(frame % 16);
         return n < 8 ? SBC_FULL : clamp(SBC_FULL - (n - 7) * 80);
@@ -560,7 +622,8 @@ static void step_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t hit, uint64_
         break;
     case SBC_STEP_GLOW:
         if (t == 0) lamp_set_all(p, LAMP_UP, 48);
-        if (t >= s->time * 3 + 1) { lamp_set_all(p, LAMP_DOWN, 16); step_next(p, f); }
+        p->flash = 17; /* and those it takes to fade out */
+        if (t >= (s->time < SBC_GLOW_MOST ? s->time : SBC_GLOW_MOST) * 3 + 1) { lamp_set_all(p, LAMP_DOWN, 16); step_next(p, f); }
         break;
     case SBC_STEP_WAVE:
         if (t == 0) p->show_from = p->ticks;
@@ -572,7 +635,7 @@ static void step_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t hit, uint64_
         break;
     case SBC_STEP_FLASH:
         p->jolt = 1000;
-        p->jolt_div = s->time;
+        p->jolt_div = s->time < SBC_JOLT_MOST ? s->time : SBC_JOLT_MOST;
         lamp_set_all(p, LAMP_FADE, 0);
         step_next(p, f);
         break;
@@ -620,6 +683,7 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
     p->held = controls;
     p->ticks++;
     p->show = 0;
+    if (p->flash) p->flash--;
     if (p->step != SBC_RUNNING && p->step >= f->step_count) p->step = SBC_RUNNING;
 
     if (p->step == SBC_RUNNING && p->startup && f->step_count && f->restart && hit >> (f->restart - 1) & 1) {
@@ -662,6 +726,7 @@ void sbc_panel_frame(SBC_PANEL *p, const SBC_PROFILE *f, uint64_t controls)
         }
 
     if (p->jolt > 100) {
+        p->flash = 17;
         for (i = 0; i < SBC_PANEL_LAMPS; i++) p->lamp[i].level = clamp(p->jolt * 20 * 16 / 1000);
         p->jolt = (uint16_t)(p->jolt - p->jolt / p->jolt_div - 1);
     } else p->jolt = 0;
@@ -713,6 +778,22 @@ void sbc_panel_feed(SBC_PANEL *p, const SBC_PROFILE *f, const SBC_STATE *s)
     p->seen = 0;
 }
 
+static int idle_now(const SBC_PANEL *p, const SBC_PROFILE *f)
+{
+    return p->preview || (f->idle_minutes && p->quiet >= f->idle_minutes * 1800u) ? f->idle_effect : SBC_IDLE_NOTHING;
+}
+
+int sbc_out_kind(const SBC_PANEL *p, const SBC_PROFILE *f, const SBC_SETTINGS *cfg, const SBC_GUEST *g)
+{
+    int idle = idle_now(p, f);
+    if (g && sbc_guest_holds(g)) return SBC_KIND_USUAL;
+    if (g && g->show) return g->show - 1 == SBC_WAVE_ROLL || g->show - 1 == SBC_WAVE_FLICKER ? SBC_KIND_SHOW : SBC_KIND_USUAL;
+    if (cfg->mode != SBC_LIGHTS_GAME) return SBC_KIND_USUAL;
+    if (idle) return idle == SBC_IDLE_WAVE || idle == SBC_IDLE_FLICKER ? SBC_KIND_SHOW : SBC_KIND_USUAL;
+    if (p->show) return p->show - 1 == SBC_WAVE_ROLL || p->show - 1 == SBC_WAVE_FLICKER ? SBC_KIND_SHOW : SBC_KIND_USUAL;
+    return p->flash ? SBC_KIND_FLASH : SBC_KIND_USUAL;
+}
+
 void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
                   const SBC_PANEL *p, const SBC_PROFILE *f, const SBC_SETTINGS *cfg)
 {
@@ -721,7 +802,7 @@ void sbc_out_auto(uint8_t out[SBC_USB_OUT_LEN], const SBC_STATE *s,
     if (cfg->mode == SBC_LIGHTS_OFF) return;
 
     if (cfg->mode == SBC_LIGHTS_GAME) {
-        int idle = p->preview || (f->idle_minutes && p->quiet >= f->idle_minutes * 1800u) ? f->idle_effect : SBC_IDLE_NOTHING;
+        int idle = idle_now(p, f);
         for (i = 0; i < SBC_PANEL_LAMPS; i++) {
             int lamp = i + SBC_LAMP_FIRST, gear = lamp >= SBC_LAMP_GEAR_R;
             int v = p->lamp[i].level, floor = 0, top = cfg->gear;
@@ -790,6 +871,14 @@ void sbc_guest_tick(SBC_GUEST *g)
     for (i = 0; i < SBC_PANEL_LAMPS; i++)
         if (g->lamp[i].left && g->lamp[i].left != 0xFFFF) g->lamp[i].left--;
     if (g->show && g->show_left != 0xFFFF && !--g->show_left) g->show = 0;
+}
+
+uint64_t sbc_guest_holds(const SBC_GUEST *g)
+{
+    uint64_t holds = 0;
+    int i;
+    for (i = 0; i < SBC_PANEL_LAMPS; i++) if (g->lamp[i].left && g->lamp[i].level) holds |= 1ULL << i;
+    return holds;
 }
 
 void sbc_guest_lamps(const SBC_GUEST *g, const SBC_PROFILE *f, uint8_t out[SBC_USB_OUT_LEN])

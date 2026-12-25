@@ -57,6 +57,14 @@ namespace MegaJockey
             var dim = Lights.Game(); Check(!dim.Flickers(0)); dim.Buttons[0].Brightness = 1; Check(dim.Flickers(0)); dim.Buttons[0].Brightness = 15; dim.IdleLevel = 1; Check(dim.Flickers(0)); dim.Buttons[0].Dim = 0; Check(!dim.Flickers(0), "flicker warning");
             foreach (var n in Lights.PresetNames) { var p = Lights.Preset(n); Check(!Enumerable.Range(0, 30).Any(p.Flickers), "preset does not flicker: " + n); }
 
+            // Never too many at once: the panel picks the same lamps as the driver, see test_sbc.c
+            Func<ulong, int> count = v => Enumerable.Range(0, 64).Count(i => (v >> i & 1) != 0);
+            Check(Lights.Fit((1UL << 38) - 1) == 0x362CD93264UL && Lights.Fit(0) == 0 && count(Lights.Fit(0xFFUL << 2)) == 6 && Lights.Fit(0x3FUL << 2) == 0x3FUL << 2, "as many as the driver lights");
+            foreach (var n in Lights.PresetNames) { var p = Lights.Preset(n); Check(Lights.Fit(p.AlwaysOn()) == p.AlwaysOn(), "preset does not ask for too many: " + n); Check(p.Steps.All(x => x.Time <= Lights.Longest(x.Type)), "nor for too long: " + n); }
+            var turns = Lights.Turns((1UL << 38) - 1); Check(turns.Length == 3 && turns.All(t => Lights.Fit(t) == (t & ~(1UL << 30))) && turns.Aggregate((a, b) => a | b) == (1UL << 38) - 1, "every light gets its turn"); Check(Lights.Turns(7).Single() == 7, "a few need none");
+            var glowing = Lights.Game(); foreach (var b in glowing.Buttons) { b.Does = Does.Steady; b.Brightness = 1; } Check(count(glowing.AlwaysOn()) == 31, "steady lights count, however dim");
+            foreach (var b in glowing.Buttons) b.Does = Does.Flare; glowing.IdleLevel = 0; Check(count(glowing.AlwaysOn()) == 1, "those that wait for a press do not"); glowing.Mode = Mode.Off; Check(glowing.AlwaysOn() == 0);
+
             // Controls
             Check(Controls.Names.Length == Controls.Count && Controls.Names.Distinct().Count() == Controls.Count && Controls.Names[27] == "Magazine Change" && Controls.Names[45] == "Gear 5" && Controls.Names[61] == "Tuner 15", "control names");
             Check(Controls.Keys.Select(k => k.Usage).Distinct().Count() == Controls.Keys.Count && Controls.Keys.All(k => k.Usage >= 0x04 && k.Usage <= 0x73 || k.Usage >= 0xE0 && k.Usage <= 0xE7), "keys are ones the driver takes");
@@ -257,6 +265,11 @@ namespace MegaJockey
             press("Eject"); press("Gear 5"); click("FrameAdd"); press("Eject"); Get<Slider>(w, "FrameLevel").Value = 6;
             var last16 = sent.Last(m => m[0] == 16); Check(last16[2] == 2 && last16[3] == 1 && last16[7] == 0x20 && last16[10] == 0 && last16[14] == 0x20 && last16[15] == 6, "two pictures"); Check(sent.Last()[0] == 6, "with the rest of the lights");
             click("FrameLeft"); Check(sent.Last(m => m[0] == 16)[8] == 6, "moved"); click("FrameRemove"); Check(Get<ListBox>(w, "Frames").Items.Count == 1, "removed");
+            Func<string, bool> warns = n => Get<TextBlock>(w, n).Visibility == Visibility.Visible;
+            click("FrameAll"); Check(!warns("FrameLimit"), "half of them is fine"); int before16 = sent.Count(m => m[0] == 16);
+            var dark = Enumerable.Range(0, 30).First(i => (0x362CD93264UL >> i & 1) == 0); press(Lights.ButtonNames[dark]); Check(warns("FrameLimit") && sent.Count(m => m[0] == 16) == before16, "one more is refused, and it says why");
+            press("Gear 5"); Check(!warns("FrameLimit"), "one fewer is not"); click("FrameNone");
+            foreach (var n in new[] { "Start", "Ignition", "Cockpit Hatch", "Eject" }) press(n); Check(!warns("FrameLimit") && sent.Count(m => m[0] == 16) > before16, "and some room again"); click("FrameNone");
             foreach (var n in new[] { "Scanner", "Stripes", "Heartbeat", "Checkers", "Count in", "Footsteps", "Breathing", "Curtain", "Sparks", "Reload" }) { Get<ComboBox>(w, "Presets").SelectedItem = n; var m = sent.Last(b => b[0] == 16); Check(m[2] > 1 && Enumerable.Range(0, m[2]).All(i => m[9 + 7 * i] > 0 && (m[6 + 7 * i] & 0x40) == 0) && (string)Get<ComboBox>(w, "Presets").SelectedItem == n, "show preset " + n); }
             for (int i = 0; i < 40; i++) if (Get<Button>(w, "FrameAdd").IsEnabled) click("FrameAdd"); Check(sent.Last(m => m[0] == 16)[2] == 36, "36 pictures at most");
             Get<RadioButton>(w, "LightsPage").IsChecked = true; Get<ComboBox>(w, "Presets").SelectedItem = "Night"; Check(sent.Last(m => m[0] == 16)[2] == 36, "light presets leave the show alone"); click("SaveController"); Check(sent.Any(m => m[0] == 16 && m[1] == 1), "show saved"); click("Revert");
@@ -502,6 +515,15 @@ namespace MegaJockey
                 w.ShowStatus(s);
             }
             else if (args2 == "step") Get<ListBox>(w, "Steps").SelectedIndex = 2;
+            else if (args2 == "flash") Get<ListBox>(w, "Steps").SelectedIndex = 7;
+            else if (args2 == "many") { var l = Lights.Game(); l.IdleLevel = 5; w.ShowLoaded(l, new Controls()); Get<ScrollViewer>(w, "Side").ScrollToEnd(); }
+            else if (args2 == "full")
+            {
+                Get<RadioButton>(w, "ShowPage").IsChecked = true;
+                Action<UIElement> hit = b => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                hit(Get<Button>(w, "FrameAdd")); hit(Get<Button>(w, "FrameAll"));
+                hit(Get<Canvas>(w, "ShowPanel").Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().First(b => "Eject".Equals(b.ToolTip)));
+            }
             else
             {
                 w.ShowLoaded(Lights.Preset("Switches on Comm"), new Controls());

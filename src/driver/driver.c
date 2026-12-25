@@ -60,6 +60,7 @@ typedef struct {
     UINT8        AppLamps[SBC_USB_OUT_LEN];
     BOOLEAN      AppOwnsLamps;
     ULONGLONG    AppUntil;      /* tick deadline, or MAXULONGLONG             */
+    SBC_GUARD    Guard;
     UINT8        LampsWanted[SBC_USB_OUT_LEN];
     UINT8        LampsSent[SBC_USB_OUT_LEN];
     BOOLEAN      LampsKnown;    /* LampsSent reflects the hardware            */
@@ -129,7 +130,7 @@ void EvtLampsWritten(WDFREQUEST Request, WDFIOTARGET Target,
     if (ok) LampsKick(c);
 }
 
-/* Lock held. */
+/* Lock held. Once per USB report and nowhere else: the guard fades by that clock. */
 static void LampsCompute(DEVICE_CONTEXT *c)
 {
     if (c->AppOwnsLamps && GetTickCount64() >= c->AppUntil) c->AppOwnsLamps = FALSE;
@@ -137,7 +138,11 @@ static void LampsCompute(DEVICE_CONTEXT *c)
     else if (c->HaveState) sbc_out_auto(c->LampsWanted, &c->State, &c->Panel, &c->Profile, &c->Settings);
     sbc_guest_lamps(&c->Guest, &c->Profile, c->LampsWanted);
     sbc_combo_lamps(&c->Combo, c->Settings.combo, c->LampsWanted);
-    sbc_out_limit(c->LampsWanted); /* last: whoever wants the lamps, they must not draw too much */
+    /* Last: whoever wants the lamps, only a few may be lit at once. Buttons held down and
+     * lamps a game asks for go first. Button b has lamp b + 1, as counted from Eject. */
+    sbc_out_guard(&c->Guard, c->LampsWanted, sbc_guest_holds(&c->Guest) |
+                  (c->State.buttons >> SBC_BTN_EJECT & ((1ULL << SBC_LAMP_BUTTONS) - 1)),
+                  c->AppOwnsLamps ? SBC_KIND_USUAL : sbc_out_kind(&c->Panel, &c->Profile, &c->Settings, &c->Guest));
 }
 
 /* ---- The gamepad as a device of its own --------------------------------- */
@@ -494,8 +499,7 @@ static void HidSetReport(WDFDEVICE Device, WDFREQUEST Request, BOOLEAN feature)
             flags |= SBC_FLAG_SAVE;
         }
     }
-    if (ok) LampsCompute(c);
-    WdfSpinLockRelease(c->Lock);
+    WdfSpinLockRelease(c->Lock); /* the next USB report, 4 ms away, shows what changed */
     if (!ok) goto done;
 
     status = STATUS_SUCCESS;
@@ -655,6 +659,7 @@ NTSTATUS EvtD0Entry(WDFDEVICE Device, WDF_POWER_DEVICE_STATE Previous)
 
     WdfSpinLockAcquire(c->Lock);
     sbc_out_init(c->LampsWanted);
+    RtlZeroMemory(&c->Guard, sizeof(c->Guard));
     sbc_panel_init(&c->Panel, c->Settings.startup);
     RtlZeroMemory(&c->Mapper, sizeof(c->Mapper));
     RtlZeroMemory(&c->Mouse, sizeof(c->Mouse));

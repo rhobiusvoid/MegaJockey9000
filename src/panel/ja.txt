@@ -151,7 +151,7 @@ Looking for the controller…	コントローラーを探しています…
 Controller connected	コントローラー接続中
 Controller not connected.	コントローラーが接続されていません。
 Plug it in to see your changes live.	接続すると変更をその場で確認できます。
-Ready for Steelbound / xemu	Steelbound / xemu 用に待機中
+Ready for Steelbound / xemu. The lights are not limited now.	Steelbound / xemu 用に待機中。今はライトの制限がありません。
 Use with Steelbound / xemu	Steelbound / xemu で使う
 Back to games	通常のゲームに戻す
 Switching…	切り替え中…
@@ -233,6 +233,18 @@ How long Override stays lit	Override の点灯時間
 Not at all	点灯しない
 For as long as it is there	中立の間ずっと
 All lights	ライト全体
+To protect the controller, at most 18 lights are on at once.	コントローラーを守るため、同時に点灯するライトは最大 18 個です。
+Buttons you hold go first.	押しているボタンが優先されます。
+Only the flashes and light shows from the games go further.	ゲームにあるフラッシュとライトショーだけは例外です。
+This lights the whole panel.	パネル全体が点灯します。
+To protect the controller it never lasts longer than in Steel Battalion, and after two flashes only half the panel lights up for 30 seconds.	コントローラーを守るため、鉄騎より長くは続きません。2 回光ったあとの 30 秒間は、パネルの半分だけが点灯します。
+Too many lights are set to stay on, so some will stay dark.	常に点灯するライトが多すぎるため、一部は消えたままになります。
+Set “Otherwise” to off, or have fewer lights always on.	「それ以外」をオフにするか、常に点灯するライトを減らしてください。
+This picture has too many lights, so some will stay dark.	この絵はライトが多すぎるため、一部は消えたままになります。
+At most 18 can be on at once, and 6 that share a chip.	同時に点灯できるのは最大 18 個、同じチップでは 6 個までです。
+Switch some off.	いくつか消してください。
+That one stays off: at most 18 lights can be on at once, and 6 that share a chip.	このライトはつけられません。同時に点灯できるのは最大 18 個、同じチップでは 6 個までです。
+Switch another one off first.	先に別のライトを消してください。
 Light mode	ライトのモード
 Full effects	フルエフェクト
 Simple: lit while held	シンプル：押している間だけ点灯
@@ -258,7 +270,6 @@ With title screen	タイトル画面つき
 Switches on Comm	スイッチを Comm に表示
 Switches and aiming lever	スイッチと照準レバー
 Quick start	すぐに開始
-Lit cockpit	明るいコックピット
 Night	夜
 Flashy start	派手な起動
 Plain buttons	シンプルなボタン
@@ -463,7 +474,7 @@ Add picture	絵を追加
 Pictures of the light show	ライトショーの絵
 Play	再生
 Playing	再生中
-All on	全点灯
+Half on	半分点灯
 All off	全消灯
 Swap on and off	点灯と消灯を入れ替え
 Brightness of this picture	この絵の明るさ
@@ -525,6 +536,7 @@ Press every button, flip every switch both ways, go through all gears and tuner 
 What you press here still reaches Windows and running games.	ここで押したものも Windows や起動中のゲームに届きます。
 Start over	最初から
 Light every button	全ボタンを点灯
+A third of the lights at a time.	ライトを 3 分の 1 ずつ点灯します。
 Calibrate…	キャリブレーション…
 Teaches the driver how far your levers and pedals really go.	レバーとペダルが実際にどこまで動くかをドライバーに教えます。
 Worn ones often stop short.	使い込んだものは端まで届かないことがあります。
@@ -624,6 +636,7 @@ Decide later	後で決める
 This replaces the controls you made yourself.	自分で作った操作が置き換わります。
 Save them as a file first if you want to keep them.	残したい場合は、先にファイルとして保存してください。
 Steelbound and xemu	Steelbound と xemu
+The limit of 18 lights does not apply there: the other program decides.	「最大 18 個」の制限はそこでは働きません。ライトは相手のプログラムが決めます。
 They need the controller to themselves.	この 2 つはコントローラーを占有します。
 When you want to play, choose “Use with Steelbound / xemu” above, and “Back to games” afterwards.	遊ぶときは上の「Steelbound / xemu で使う」を、終わったら「通常のゲームに戻す」を選んでください。
 Ready	準備完了

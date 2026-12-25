@@ -286,7 +286,7 @@ static void test_profile(void)
     for (n = 0, k = 0; p.step != SBC_RUNNING && n < 1000; n++) { run(&p, &f, 1); if (p.step == 4) k |= lit(&p) > 0; }
     CHECK(p.step == SBC_RUNNING && k);
     for (n = 0; p.jolt && n < 1000; n++) run(&p, &f, 1);
-    CHECK(n > 30 && n < 300);
+    CHECK(n > 5 && n < 15); /* 60 was asked for, but it never lasts longer than in the game */
     /* In every sweep each button gets its turn. */
     for (i = 0; i < SBC_SWEEP_COUNT; i++) {
         uint32_t had = 0;
@@ -740,48 +740,169 @@ static void test_guest(void)
     play[2] = SBC_WAVE_COUNT; CHECK(!sbc_guest_play(&g, play, sizeof play));
 }
 
-static int drawn(const uint8_t *o) { int l, n = 0; for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) n += lamp(o, l); return n; }
+static int shown(const uint8_t *o) { int l, n = 0; for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) n += lamp(o, l) != 0; return n; }
 
-/* Too much light at once can burn out the controller. */
-static void test_limit(void)
+/* The most on any one chip. Written out here as on the board, not as in sbc.c. */
+static int on_chip(const uint8_t *o)
 {
-    uint8_t o[SBC_USB_OUT_LEN], was[SBC_USB_OUT_LEN]; int i, k, l, v;
-    CHECK(SBC_LAMP_BUDGET == 138 && 2 * SBC_LAMP_WIRED <= SBC_LAMP_BUDGET);
+    static const int from[] = { 4, 6, 14, 18, 26, 35, 42 }; int c, l, n, most = 0;
+    for (c = 0; c < 6; c++) { for (l = from[c], n = 0; l < from[c + 1]; l++) n += lamp(o, l) != 0; if (n > most) most = n; }
+    return most;
+}
 
-    /* Up to nine full lamps are left as they are. */
-    sbc_out_init(o); for (l = 0; l < 9; l++) sbc_out_set_lamp(o, 4 + 3 * l, 15);
-    memcpy(was, o, sizeof o); sbc_out_limit(o); CHECK(!memcmp(o, was, sizeof o));
-    sbc_out_set_lamp(o, 40, 15); sbc_out_limit(o); CHECK(drawn(o) <= SBC_LAMP_BUDGET && lamp(o, 4) == 13 && lamp(o, 40) == 13 && lamp(o, 5) == 0);
+/* One report through the guard. Checks what has to hold for every single one. */
+static int guard_bad, full_run, full_most;
+static void through(SBC_GUARD *g, uint8_t *o, uint64_t first, int kind)
+{
+    static uint8_t was[SBC_USB_OUT_LEN]; int l, n;
+    for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) sbc_out_set_lamp(was, l, g->level[l]);
+    sbc_out_guard(g, o, first, kind);
+    for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) { n = lamp(o, l) - lamp(was, l); guard_bad |= n < -1 || n > (kind == SBC_KIND_FLASH ? 4 : 1); }
+    n = shown(o);
+    if (kind != SBC_KIND_FLASH) /* more than usual may only be what is still fading out */
+        guard_bad |= (n > (kind == SBC_KIND_SHOW ? 21 : 18) && n > shown(was)) || (on_chip(o) > 6 && on_chip(o) > on_chip(was));
+    full_run = n > 21 ? full_run + 1 : 0;
+    if (full_run > full_most) full_most = full_run;
+    guard_bad |= full_run > 200 || lamp(o, 34) || o[0] || o[1] != 0x16;
+}
+static void want_all(uint8_t *o, int v) { int l; sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) sbc_out_set_lamp(o, l, (uint8_t)v); }
 
-    /* The whole panel at any one level: never too much, never dark, all alike. */
+/* Too many lamps at once can burn out the controller. */
+static void test_guard(void)
+{
+    SBC_GUARD g = {0}; uint8_t o[SBC_USB_OUT_LEN], was[SBC_USB_OUT_LEN]; int i, k, l, v;
+    CHECK(SBC_LAMP_AT_ONCE == 18 && SBC_LAMP_CHIP_AT_ONCE == 6);
+
+    /* One lamp fades in, in 30 reports of 4 ms, stays, and fades out in 30. */
+    for (i = 1; i <= 40; i++) { sbc_out_init(o); sbc_out_set_lamp(o, 4, 15); through(&g, o, 0, 0); CHECK(lamp(o, 4) == (i < 30 ? (i + 1) / 2 : 15) && shown(o) == 1); }
+    for (i = 1; i <= 40; i++) { sbc_out_init(o); through(&g, o, 0, 0); CHECK(lamp(o, 4) == (i < 30 ? 15 - (i + 1) / 2 : 0)); }
+
+    /* The whole panel, at any level: half the lamps, always the same ones, on every part of it. */
     for (v = 1; v <= 15; v++) {
-        sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) sbc_out_set_lamp(o, l, (uint8_t)v);
-        sbc_out_limit(o); CHECK(drawn(o) <= SBC_LAMP_BUDGET && o[0] == 0 && o[1] == 0x16 && lamp(o, 34) == 0);
-        for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (l != 34) CHECK(lamp(o, l) == (v < 3 ? v : 3));
+        int parts = 0;
+        memset(&g, 0, sizeof g);
+        for (i = 0; i < 200; i++) { want_all(o, v); through(&g, o, 0, 0); if (i == 100) memcpy(was, o, sizeof o); }
+        CHECK(shown(o) == 18 && !memcmp(o, was, sizeof o));
+        for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (lamp(o, l)) { CHECK(lamp(o, l) == v); parts |= 1 << (l - 4) / 8; }
+        CHECK(parts == 31);
     }
 
-    /* A pressed button still stands out on a lit panel. */
-    sbc_out_init(o); for (l = 4; l < 34; l++) sbc_out_set_lamp(o, l, 6);
-    sbc_out_set_lamp(o, 10, 15); sbc_out_limit(o); CHECK(lamp(o, 10) >= 2 * lamp(o, 11) && lamp(o, 11) >= 3);
+    /* On a panel that wants to be lit, any button held gets its light, and soon. */
+    for (k = 4; k < 34; k++) {
+        for (i = 0; i < 60; i++) { want_all(o, 15); through(&g, o, 1ULL << (k - 4), 0); }
+        CHECK(lamp(o, k) >= 12);
+    }
 
-    /* Anything: within the budget, nothing brighter than it was, nothing put out or made to
-     * flicker, the order kept, and doing it twice changes nothing. */
+    /* Of eight on one chip, however dim, six are lit. All of Comm 1-5 and a weapon button fit, and
+     * another one held on top of them takes the place of one. */
+    for (v = 2; v <= 15; v += 13) {
+        memset(&g, 0, sizeof g);
+        for (i = 0; i < 100; i++) { sbc_out_init(o); for (l = 26; l < 34; l++) sbc_out_set_lamp(o, l, (uint8_t)v); through(&g, o, 0, 0); }
+        CHECK(shown(o) == 6);
+    }
+    memset(&g, 0, sizeof g);
+    for (i = 0; i < 100; i++) { sbc_out_init(o); for (l = 28; l < 34; l++) sbc_out_set_lamp(o, l, 15); through(&g, o, 0, 0); }
+    CHECK(shown(o) == 6 && lamp(o, 28) == 15 && lamp(o, 33) == 15);
+    for (i = 0; i < 100; i++) { sbc_out_init(o); for (l = 28; l < 34; l++) sbc_out_set_lamp(o, l, 15); sbc_out_set_lamp(o, 26, 15); through(&g, o, 1ULL << 22, 0); }
+    CHECK(shown(o) == 6 && lamp(o, 26) == 15);
+
+    /* Anything, changing at any time; and it always gets to where it should be. */
     srand(7);
-    for (i = 0; i < 20000; i++) {
-        int bad = 0, most = 1 + rand() % 15;
-        sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (l != 34) sbc_out_set_lamp(o, l, (uint8_t)(rand() % (most + 1)));
-        memcpy(was, o, sizeof o); sbc_out_limit(o);
-        for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) {
-            int a = lamp(was, l), b = lamp(o, l);
-            bad |= b > a || b < (a < 2 ? a : 2);
-            for (k = SBC_LAMP_FIRST; k < l; k++) bad |= lamp(was, k) > a && lamp(o, k) < b;
-        }
-        if (drawn(was) <= SBC_LAMP_BUDGET) bad |= memcmp(o, was, sizeof o) != 0;
-        bad |= drawn(o) > SBC_LAMP_BUDGET;
-        memcpy(was, o, sizeof o); sbc_out_limit(o); bad |= memcmp(o, was, sizeof o) != 0;
-        if (bad) { CHECK(!"limit"); break; }
+    for (i = 0; i < 4000; i++) {
+        uint64_t first = rand() % 3 ? 0 : 1ULL << rand() % 38; int most = 1 + rand() % 15, few = 1 + rand() % 40, wanted;
+        sbc_out_init(o); for (l = SBC_LAMP_FIRST; l <= SBC_LAMP_LAST; l++) if (l != 34 && !(rand() % few)) sbc_out_set_lamp(o, l, (uint8_t)(rand() % (most + 1)));
+        memcpy(was, o, sizeof o); wanted = shown(was);
+        for (k = rand() % 4 ? rand() % 20 : 120; k >= 0; k--) { memcpy(o, was, sizeof o); through(&g, o, first, 0); if (!k && wanted <= 18 && on_chip(was) <= 6 && i % 7 == 0) { int n; for (n = 0; n < 100; n++) { memcpy(o, was, sizeof o); through(&g, o, first, 0); } CHECK(!memcmp(o, was, sizeof o)); } }
     }
-    CHECK(i == 20000);
+
+    /* Every effect and start-up there is, with buttons pressed at random. */
+    for (k = 0; k < SBC_IDLE_COUNT + 3; k++) {
+        static SBC_PROFILE f; SBC_PANEL p; SBC_SETTINGS c; SBC_STATE s; int most = 0; uint64_t bright = 0;
+        memset(&g, 0, sizeof g); memset(&s, 0, sizeof s); sbc_profile_defaults(&f); sbc_settings_defaults(&c); s.gear = 1;
+        for (i = 0; i < SBC_AXIS_COUNT; i++) s.axis[i] = 0x8000;
+        f.show.count = 2; f.show.frame[0].lamps = 0x3FBFFFFFFFULL; f.show.frame[0].level = 15; f.show.frame[0].time = 1; f.show.frame[1].time = 1;
+        if (k > SBC_IDLE_COUNT) c.idle = 15;
+        if (k > SBC_IDLE_COUNT + 1) c.mode = SBC_LIGHTS_SIMPLE;
+        sbc_panel_init(&p, k >= SBC_IDLE_COUNT);
+        if (k < SBC_IDLE_COUNT) { f.idle_effect = (uint8_t)k; sbc_panel_preview(&p, &s); }
+        for (i = 0; i < 6000; i++) {
+            if (k >= SBC_IDLE_COUNT && i % 60 == 0) s.buttons = rand() % 3 ? 1ULL << rand() % 33 : 0;
+            sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &c); { int kind = sbc_out_kind(&p, &f, &c, NULL); through(&g, o, s.buttons >> SBC_BTN_EJECT, kind); if (kind == SBC_KIND_USUAL && !g.rest) guard_bad |= g.run > 200; if (shown(o) > most && (kind == SBC_KIND_USUAL ? g.rest > 60 : kind == SBC_KIND_SHOW)) most = shown(o); }
+            for (l = 4; l < 42; l++) if (lamp(o, l) >= 8) bright |= 1ULL << (l - 4);
+        }
+        CHECK(most <= (k == SBC_IDLE_WAVE || k == SBC_IDLE_FLICKER ? 21 : 18) && (most > 0 || k == SBC_IDLE_DARK));
+        if (k == SBC_IDLE_WAVE) CHECK(most == 21);
+        if (k == SBC_IDLE_RADAR) CHECK(most <= 16);
+        if (k == SBC_IDLE_RADAR || k == SBC_IDLE_WAVE || k == SBC_IDLE_FLICKER) CHECK(bright == (((1ULL << 38) - 1) & ~(1ULL << 30))); /* no lamp looks broken */
+    }
+    CHECK(!guard_bad);
+
+    /* Steel Battalion's own start-up: both flashes light everything, for as long as in the game. */
+    for (v = 0; v < 2; v++) {
+        static SBC_PROFILE f; SBC_PANEL p; SBC_SETTINGS c; SBC_STATE s; int full = 0, wanted = 0, all = 0;
+        memset(&g, 0, sizeof g); memset(&s, 0, sizeof s); sbc_profile_defaults(&f); sbc_settings_defaults(&c); s.gear = 1;
+        for (i = 0; i < SBC_AXIS_COUNT; i++) s.axis[i] = 0x8000;
+        if (v) f.step[7].time = 60, f.step[5].time = 255; /* and no longer if somebody asks for it */
+        sbc_panel_init(&p, 1);
+        for (i = 0; i < 4000; i++) {
+            s.buttons = i % 500 > 400 ? 1ULL << SBC_BTN_COCKPIT_HATCH | 1ULL << SBC_BTN_IGNITION | 1ULL << SBC_BTN_START : 0;
+            sbc_panel_feed(&p, &f, &s); sbc_out_auto(o, &s, &p, &f, &c); wanted += shown(o) > 21;
+            through(&g, o, s.buttons >> SBC_BTN_EJECT, sbc_out_kind(&p, &f, &c, NULL)); full += shown(o) > 21; if (shown(o) == 37) all++;
+        }
+        CHECK(!guard_bad && p.step == SBC_RUNNING && all > 40 && full >= wanted - 20 && full <= 300);
+    }
+
+    /* Whoever wants the full panel all the time gets one flash, the rest of another, and then
+     * nothing for 30 seconds. */
+    {
+        static uint8_t was_full[40000]; int in = 0, worst = 0, total = 0;
+        memset(&g, 0, sizeof g); full_run = full_most = 0;
+        for (i = 0; i < 40000; i++) {
+            want_all(o, 15); through(&g, o, 0, i / 250 % 2 ? SBC_KIND_USUAL : SBC_KIND_FLASH);
+            was_full[i] = shown(o) > 21; in += was_full[i]; total += was_full[i];
+            if (i >= 7500) in -= was_full[i - 7500];
+            if (in > worst) worst = in;
+        }
+        CHECK(!guard_bad && full_most > 150 && full_most <= 200 && worst <= 300 && total > 600);
+        memset(&g, 0, sizeof g); full_run = 0;
+        for (i = 0; i < 5000; i++) { want_all(o, 15); through(&g, o, 0, SBC_KIND_FLASH); }
+        CHECK(!guard_bad && shown(o) == 18);
+        /* Out of a show, which has more than 18 lit already: there too, no flash begins that
+         * cannot be finished, and one that can is not refused. Seen on a real controller. */
+        for (v = 0; v < 2; v++) {
+            int spent = v ? 200 : 232, full = 0;
+            memset(&g, 0, sizeof g); full_run = 0;
+            for (i = 0; i < 400; i++) { sbc_out_init(o); for (l = 4; l < 42; l++) if (l % 9 < 5) sbc_out_set_lamp(o, l, 15); through(&g, o, 0, SBC_KIND_SHOW); }
+            CHECK(shown(o) > 18 && shown(o) <= 21 && !g.run);
+            g.spent = (uint16_t)spent; g.rest = 0;
+            for (i = 0; i < 300; i++) { want_all(o, 15); through(&g, o, 0, SBC_KIND_FLASH); full += shown(o) > 21; }
+            CHECK(!guard_bad && (v ? full > 60 && full <= 100 : full == 0));
+        }
+        /* A flash of a few less than that is still a flash. */
+        memset(&g, 0, sizeof g); full_run = 0;
+        for (i = 0, k = 0; i < 5000; i++) { sbc_out_init(o); for (l = 4; l < 25; l++) sbc_out_set_lamp(o, l, 15); through(&g, o, 0, SBC_KIND_FLASH); k += shown(o) > 18 || on_chip(o) > 6; }
+        CHECK(!guard_bad && k > 100 && k <= 200);
+        memset(&g, 0, sizeof g);
+        for (i = 0; i < 100; i++) { want_all(o, 15); through(&g, o, 0, SBC_KIND_USUAL); }
+        { uint64_t which = 0; for (l = 4; l < 42; l++) if (lamp(o, l)) which |= 1ULL << (l - 4); CHECK(which == 0x362CD93264ULL); } /* the panel shows these too, see PanelTests.cs */
+    }
+    guard_bad = 0; memset(&g, 0, sizeof g);
+
+    /* Who may go further: the two shows and the flash that the games have, and only by themselves. */
+    {
+        static SBC_PROFILE f; SBC_PANEL p; SBC_SETTINGS c; SBC_GUEST u; int n;
+        sbc_profile_defaults(&f); sbc_settings_defaults(&c); sbc_panel_init(&p, 0); memset(&u, 0, sizeof u);
+        CHECK(sbc_out_kind(&p, &f, &c, NULL) == SBC_KIND_USUAL && sbc_out_kind(&p, &f, &c, &u) == SBC_KIND_USUAL);
+        p.flash = 1; CHECK(sbc_out_kind(&p, &f, &c, &u) == SBC_KIND_FLASH);
+        u.lamp[3].left = 9; u.lamp[3].level = 15; CHECK(sbc_out_kind(&p, &f, &c, &u) == SBC_KIND_USUAL); u.lamp[3].left = 0;
+        c.mode = SBC_LIGHTS_SIMPLE; CHECK(sbc_out_kind(&p, &f, &c, &u) == SBC_KIND_USUAL); c.mode = SBC_LIGHTS_GAME;
+        for (n = 0; n <= SBC_WAVE_OWN; n++) {
+            int may = n == SBC_WAVE_ROLL || n == SBC_WAVE_FLICKER ? SBC_KIND_SHOW : SBC_KIND_USUAL;
+            p.show = (uint8_t)(n + 1); CHECK(sbc_out_kind(&p, &f, &c, &u) == may); p.show = 0;
+            u.show = (uint8_t)(n + 1); CHECK(sbc_out_kind(&p, &f, &c, &u) == may);
+            u.lamp[3].left = 9; CHECK(sbc_out_kind(&p, &f, &c, &u) == SBC_KIND_USUAL); u.lamp[3].left = 0; u.show = 0;
+        }
+    }
 }
 
 static void test_features(void)
@@ -858,7 +979,7 @@ static void test_descriptor(void)
 
 int main(void)
 {
-    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_curves(); test_layer(); test_dials(); test_macros(); test_mouse(); test_shows(); test_guest(); test_limit(); test_features(); test_descriptor();
+    test_parse(); test_cal(); test_track(); test_hid_input(); test_lights(); test_panel(); test_profile(); test_links(); test_map(); test_curves(); test_layer(); test_dials(); test_macros(); test_mouse(); test_shows(); test_guest(); test_guard(); test_features(); test_descriptor();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

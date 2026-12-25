@@ -98,8 +98,10 @@ lights that show the aiming lever have one of their own, on the Lights page.
 
 **A light flickers.** At brightness 1 the controller itself does that. From 2 up it is steady.
 
-**Lights get dimmer when many are on.** That protects the controller. Too much light at once can burn out
-its chips, and there are no spare parts. Up to nine lights stay at full brightness.
+**Not all lights come on.** That protects the controller: its main chip is old, and nobody has spares. At most 18
+lights, half the panel, are on at any moment, and buttons you hold go first. Only the start-up flashes and the two
+light shows from Line of Contact have more, as in the games. If you ask for too many, the panel program tells
+you. In Steelbound and xemu mode this limit does not apply: the other program decides.
 
 **The game sees a joystick and an Xbox controller.** Tick *Hide the joystick* on the Controls
 page.

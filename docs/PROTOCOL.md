@@ -46,5 +46,5 @@ low byte of every axis comes first, at the even offset, so they start at byte 8.
 | 34 | Not used |
 | 35-41 | Gear R, N, 1, 2, 3, 4, 5 |
 
-**Do not light everything at full brightness.** The controller does not limit it, and it may
-burn out its chips. See [LIGHTS.md](LIGHTS.md#never-too-much-light-at-once).
+**Do not light more than about half the lamps at once,** however dim, and fade them. The controller does not limit
+it, and it may be too much for its chips. See [LIGHTS.md](LIGHTS.md#never-too-many-lights-at-once).

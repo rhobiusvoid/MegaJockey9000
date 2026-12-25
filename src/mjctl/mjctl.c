@@ -348,12 +348,13 @@ static int cmd_lightshow(void)
         ok = lamps(h, o, 10);
         Sleep(120);
     }
-    for (v = 0; ok && v <= 2 * SBC_LAMP_MAX; v++) {
+    for (v = 0; ok && v < 3 * 2 * SBC_LAMP_MAX; v++) { /* a third at a time: all at once is more than the driver allows */
+        int up = v % (2 * SBC_LAMP_MAX);
         sbc_out_init(o);
         for (i = SBC_LAMP_FIRST; i <= SBC_LAMP_LAST; i++)
-            sbc_out_set_lamp(o, i, (UINT8)(v <= SBC_LAMP_MAX ? v : 2 * SBC_LAMP_MAX - v));
+            if (i % 3 == v / (2 * SBC_LAMP_MAX)) sbc_out_set_lamp(o, i, (UINT8)(up <= SBC_LAMP_MAX ? up : 2 * SBC_LAMP_MAX - up));
         ok = lamps(h, o, 10);
-        Sleep(60);
+        Sleep(40);
     }
     for (v = 0; ok && v < 150; v++) { /* five seconds of a wave rolling across the panel */
         sbc_out_init(o);
@@ -597,6 +598,7 @@ static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo, int tick)
     USB_INTERFACE_DESCRIPTOR d;
     ULONG timeout = 50, wrote;
     UCHAR in = 0, out = 0, i, lamps[SBC_USB_OUT_LEN], sent[SBC_USB_OUT_LEN];
+    SBC_GUARD guard;
     HANDLE h;
     int held = 0;
 
@@ -614,6 +616,7 @@ static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo, int tick)
         if (in && WinUsb_SetPipePolicy(usb, in, PIPE_TRANSFER_TIMEOUT, sizeof(timeout), &timeout)) {
             if (out) WinUsb_SetPipePolicy(usb, out, PIPE_TRANSFER_TIMEOUT, sizeof(timeout), &timeout);
             sbc_out_init(sent);
+            ZeroMemory(&guard, sizeof(guard));
             for (;;) {
                 UCHAR raw[64];
                 ULONG n = 0;
@@ -624,7 +627,7 @@ static int raw_combo(SBC_COMBO_WATCH *w, UINT64 combo, int tick)
                 /* The same blinking as in the other mode. */
                 sbc_out_init(lamps);
                 sbc_combo_lamps(w, combo, lamps);
-                sbc_out_limit(lamps);
+                sbc_out_guard(&guard, lamps, 0, SBC_KIND_USUAL);
                 if (out && memcmp(lamps, sent, sizeof(lamps)) != 0 && WinUsb_WritePipe(usb, out, lamps, sizeof(lamps), &wrote, NULL)) memcpy(sent, lamps, sizeof(sent));
             }
             sbc_out_init(lamps);

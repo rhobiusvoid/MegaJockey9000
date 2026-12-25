@@ -210,6 +210,7 @@ namespace MegaJockey
             bright.ValueChanged += (o, e) => { if (!filling) { SelectedButtons().ForEach(i => live.Buttons[i].Brightness = (int)bright.Value); Changed(); } };
             Get<Button>("SelectAll").Click += (o, e) => Select(Enumerable.Range(FirstLamp, Lights.ButtonCount));
             Get<Button>("Find").Click += (o, e) => LightUp(Selected());
+            turnTimer.Tick += (o, e) => NextTurn();
 
             Choice("LightMode", new[] { "Off", "Simple: lit while held", "Full effects" }, () => (int)live.Mode, v => live.Mode = (Mode)v);
             Func<int, string> level = v => v == 0 ? "off" : v.ToString();
@@ -283,12 +284,25 @@ namespace MegaJockey
         static string BendText(int bend) { return bend == 0 ? "even" : bend > 0 ? bend + "% finer" : -bend + "% quicker"; }
 
         /// <summary>Lights lamps for a moment whatever the settings, so they can be found.</summary>
+        readonly System.Windows.Threading.DispatcherTimer turnTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        readonly Queue<ulong> turns = new Queue<ulong>();
+        /// <summary>Shows where lights are. More than can be on at once take turns.</summary>
         void LightUp(IEnumerable<int> which)
         {
+            turns.Clear();
+            foreach (ulong t in Lights.Turns(which.Aggregate(0UL, (v, l) => v | 1UL << l - FirstLamp))) turns.Enqueue(t);
+            NextTurn();
+        }
+        void NextTurn()
+        {
+            turnTimer.Stop();
+            if (turns.Count == 0) return;
+            ulong now = turns.Dequeue();
             var r = new byte[22];
             r[0] = 2; r[1] = 12; // tenths of a second
-            foreach (int l in which) r[l / 2] |= (byte)(15 << (l % 2 * 4));
+            for (int i = 0; i < Lights.LampCount; i++) if ((now >> i & 1) != 0) r[(i + FirstLamp) / 2] |= (byte)(15 << ((i + FirstLamp) % 2 * 4));
             Send(r);
+            if (turns.Count > 0) turnTimer.Start();
         }
 
         // ---- Start-up ---------------------------------------------------
@@ -296,9 +310,9 @@ namespace MegaJockey
         static readonly string[] StepNames = { "Wait for a button", "Pause", "Sweep", "Everything on", "Light show", "Flash" };
         static readonly string[] SweepNames = { "As in the game", "Backwards", "Scattered" };
         static readonly string[] ShowNames = { "Title screen (Line of Contact)", "Flicker (Line of Contact)", "Radar sweep", "Alarm", "Low ammo", "My light show" };
-        static readonly int[] StepDefaults = { 0, 10, 4, 5, 30, 5 };
+        static readonly int[] StepDefaults = { 0, 10, 4, 3, 30, 5 };
         // Where a step's slider stops matter more than its full range.
-        static readonly int[] StepMax = { 60, 100, 30, 100, 150, 30 };
+        static readonly int[] StepMax = { 60, 100, 30, 3, 150, 5 };
 
         static string Describe(Step s)
         {
@@ -312,6 +326,7 @@ namespace MegaJockey
         }
         static string StepTimeText(Step s)
         {
+            s = new Step(s.Type, s.Arg, Math.Min(s.Time, Lights.Longest(s.Type)));
             switch (s.Type)
             {
                 case StepType.Press: return s.Time == 0 ? "as long as it takes" : s.Time + " s, then goes on";
@@ -432,8 +447,10 @@ namespace MegaJockey
                 Get<TextBlock>("StepTimeText").Text = Say.T(StepTimeText(step));
                 var time = Get<Slider>("StepTime");
                 time.Minimum = Lights.MinTime(step.Type);
-                time.Maximum = Math.Max(StepMax[(int)step.Type], step.Time);
-                time.Value = step.Time;
+                int longest = Lights.Longest(step.Type);
+                time.Maximum = Math.Max(StepMax[(int)step.Type], Math.Min(step.Time, longest));
+                time.Value = Math.Min(step.Time, longest);
+                Show(Get<TextBlock>("StepNote"), step.Type == StepType.Glow || step.Type == StepType.Flash);
                 Get<Button>("StepLeft").IsEnabled = i > 0;
                 Get<Button>("StepRight").IsEnabled = i < live.Steps.Count - 1;
                 return;
@@ -624,6 +641,8 @@ namespace MegaJockey
             {
                 if (live.Pressed == 1 || live.IdleLevel == 1 || live.Gear == 1) notes.Add("Lights flicker at brightness 1. From 2 up they are steady.");
                 if (live.Gear == 0) notes.Add("The gear lights are off.");
+                ulong always = live.AlwaysOn();
+                if (Lights.Fit(always) != always) notes.Add("Too many lights are set to stay on, so some will stay dark. Set “Otherwise” to off, or have fewer lights always on.");
             }
             Get<TextBlock>("AllNote").Text = Say.T(string.Join(" ", notes));
             Get<TextBlock>("AllNote").Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -671,7 +690,7 @@ namespace MegaJockey
                 {
                     case LinkState.Ready: text = "Controller connected"; color = "#49EBA4"; break;
                     case LinkState.Missing: text = "Controller not connected. Plug it in to see your changes live."; break;
-                    case LinkState.RawMode: text = "Ready for Steelbound / xemu"; color = "#F0B45A"; break;
+                    case LinkState.RawMode: text = "Ready for Steelbound / xemu. The lights are not limited now."; color = "#F0B45A"; break;
                     case LinkState.OldDriver: text = "The installed driver is too old for this program. Run the newest setup file."; color = "#F0B45A"; break;
                 }
                 Get<TextBlock>("Connection").Text = Say.T(text);
